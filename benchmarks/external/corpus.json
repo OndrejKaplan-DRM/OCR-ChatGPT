@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "unit": "NFC code point",
+  "cases": [
+    {
+      "id": "austen-1894-titul",
+      "description": "Facsimile of a decorative printed title and author block (English, 1894).",
+      "image": "austen-title.png",
+      "lines": [
+        {
+          "text": "PRIDE.",
+          "box": [
+            111,
+            13,
+            446,
+            117
+          ]
+        },
+        {
+          "text": "and",
+          "box": [
+            225,
+            113,
+            332,
+            157
+          ]
+        },
+        {
+          "text": "PREJUDICE",
+          "box": [
+            4,
+            188,
+            565,
+            278
+          ]
+        },
+        {
+          "text": "by",
+          "box": [
+            258,
+            293,
+            310,
+            340
+          ]
+        },
+        {
+          "text": "Jane Austen,",
+          "box": [
+            28,
+            338,
+            529,
+            419
+          ]
+        }
+      ],
+      "tables": []
+    }
+  ]
+}

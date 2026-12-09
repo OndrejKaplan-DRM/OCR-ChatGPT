@@ -1,0 +1,28 @@
+# Přenosné OCR Studio
+
+Ve výstupech úspěšného běhu **Portable OCR Studio** vyberte archiv pro svůj systém. Ke každému je samostatný soubor se SHA-256. GitHub uchovává tyto výstupy 30 dní a jejich stažení vyžaduje přihlášení. [Běhy sestavení](https://github.com/OndrejKaplan-DRM/OCR-ChatGPT/actions/workflows/portable.yml)
+
+- **Windows x64** · Rozbalte celý `OCR-Studio-Windows-x64.zip` do vlastní složky. Dvakrát klikněte na `Spustit.cmd` nebo přímo na `OCR-Studio.exe`. Složku `_internal` přenášejte vždy spolu s programem. Archiv obsahuje Python, CPU knihovny, česká a anglická jazyková data, detektor a latinkový rozpoznávací model.
+- **Linux x86-64** · Použijte `tar -xzf OCR-Studio-Linux-x64.tar.gz` a potom `./OCR-Studio/OCR-Studio`. CI sestavuje verzi na Ubuntu 24.04 s glibc. Přenos na jiné distribuce závisí na kompatibilitě glibc a systémových knihoven.
+- **Práce s dokumentem** · Spouštěč otevře místní adresu v běžném prohlížeči. Terminál nechte během práce otevřený, při ukončení stiskněte Ctrl+C. Pokud se prohlížeč neotevře, zkopírujte do něj adresu vypsanou v okně. Diagnostické záznamy jsou ve složce `logs` vedle programu, pokud do ní lze zapisovat.
+- **Vlastní ověření** · Ve Windows spusťte `.\OCR-Studio.exe --self-test`, na Linuxu `./OCR-Studio --self-test`. Zkouška načte ukázku jako PDF, použije oba OCR motory, vyžaduje český nadpis i nalezenou tabulku a vytvoří čtyři formáty exportu. Kontrola zabere více času než samotné otevření rozhraní.
+- **Původ součástí** · Adresář `licenses` obsahuje původ modelů, jejich otisky a informace o knihovnách třetích stran. Přesné verze pro dané sestavení jsou v `licenses/versions.txt`.
+
+## Vlastní sestavení
+
+Na cílovém systému použijte 64bitový CPython 3.12 v čistém virtuálním prostředí. Na Windows je pro přibalení běhových knihoven potřebné Visual Studio Build Tools s x64 C++ Redistributable. Přístup k síti je potřeba při instalaci knihoven a prvním získání modelů. Sestavení provede ověření otisků a spustí zkoušku z nově rozbaleného archivu v jiné složce.
+
+```sh
+python -m pip install . pyinstaller==6.22.3
+python scripts/build_portable.py
+```
+
+Archiv i jeho kontrolní součet vzniknou v `dist/`. Při chybě sestavení workflow artefakt nezveřejní. Pro ověření staženého souboru porovnejte výstup příkazu s obsahem souboru `.sha256`.
+
+```powershell
+Get-FileHash .\OCR-Studio-Windows-x64.zip -Algorithm SHA256
+```
+
+```sh
+sha256sum -c OCR-Studio-Linux-x64.tar.gz.sha256
+```

@@ -1,0 +1,30 @@
+{
+  "name": "OCR Studio",
+  "id": "ocr-chatgpt",
+  "stage": "S1",
+  "author": "Ondřej Kaplan",
+  "repo": "https://github.com/OndrejKaplan-DRM/OCR-ChatGPT",
+  "distribution": "private",
+  "ai": {
+    "tools": [
+      "OpenAI Codex"
+    ],
+    "models": [
+      "GPT-6"
+    ],
+    "tokens": "neznámé"
+  },
+  "profiles": {
+    "portable": {
+      "device": "Windows x64, CPU",
+      "usage": "Lokální spuštění z rozbalené složky"
+    }
+  },
+  "std": {
+    "stage": "S1",
+    "type": "app",
+    "std_version": "1.3.0"
+  },
+  "version": "0.1.0",
+  "license": "UNLICENSED"
+}

@@ -1,0 +1,227 @@
+"""Single-user loopback HTTP application. Document contents live in process memory."""
+
+from __future__ import annotations
+
+import io
+import json
+import logging
+import mimetypes
+import re
+import threading
+import uuid
+from dataclasses import dataclass, field
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, quote, urlsplit
+
+from .documents import MAX_FILE, DocumentError, Source
+
+ROOT = Path(__file__).resolve().parent
+LOG = logging.getLogger("ocrstudio")
+ENGINE_SLOT = threading.BoundedSemaphore(1)
+EXPORT_TYPES = {
+    "txt": "text/plain; charset=utf-8",
+    "json": "application/json",
+    "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+}
+
+
+class RequestError(Exception):
+    def __init__(self, status, message):
+        super().__init__(message)
+        self.status = status
+
+
+@dataclass
+class Session:
+    name: str
+    source: Source
+    id: str = field(default_factory=lambda: uuid.uuid4().hex)
+    lock: threading.RLock = field(default_factory=threading.RLock)
+    results: list = field(init=False)
+
+    def __post_init__(self):
+        self.results = [None] * len(self.source.pages)
+
+    def describe(self):
+        with self.lock:
+            return dict(
+                id=self.id, name=self.name, results=list(self.results),
+                pages=[dict(width=p.width, height=p.height, image=f"/api/image/{self.id}/{i}")
+                       for i, p in enumerate(self.source.pages)],
+            )
+
+
+class Library:
+    def __init__(self):
+        self.items = {}
+        self.lock = threading.RLock()
+        self.demo_id = None
+
+    def add(self, name, data):
+        session = Session(name[:240], Source(data))
+        with self.lock:
+            total = sum(len(item.source.data) for item in self.items.values())
+            if total + len(data) > 256 * 1024**2 or len(self.items) >= 100:
+                raise RequestError(409, "Pracovní prostor je plný. Zavřete dříve otevřené dokumenty.")
+            self.items[session.id] = session
+        return session
+
+    def get(self, key):
+        with self.lock:
+            if key not in self.items:
+                raise RequestError(404, "Dokument už není v pracovním prostoru.")
+            return self.items[key]
+
+    def demo(self):
+        with self.lock:
+            if self.demo_id not in self.items:
+                doc = self.add("Dodací list DL-2026-041.png", (ROOT / "assets/dodaci-list.png").read_bytes())
+                measured = ROOT / "assets/dodaci-list.ocr.json"
+                if measured.exists():
+                    doc.results[0] = json.loads(measured.read_text("utf-8"))
+                self.demo_id = doc.id
+            return self.items[self.demo_id]
+
+
+class StudioServer(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def __init__(self, address=("127.0.0.1", 0)):
+        self.library = Library()
+        super().__init__(address, Handler)
+
+
+class Handler(BaseHTTPRequestHandler):
+    server: StudioServer
+    server_version = "OCR-Studio"
+    sys_version = ""
+
+    def log_message(self, fmt, *args):
+        pass  # The default request log includes local filenames in query strings.
+
+    def reply(self, body, content_type, status=200, disposition=None):
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'")
+        if disposition:
+            self.send_header("Content-Disposition", disposition)
+        self.end_headers()
+        self.wfile.write(body)
+
+    def respond(self, obj, status=200):
+        self.reply(json.dumps(obj, ensure_ascii=False, allow_nan=False).encode(), "application/json; charset=utf-8", status)
+
+    def run_route(self, method):
+        try:
+            self.check_client()
+            url = urlsplit(self.path)
+            query = {key: values[-1] for key, values in parse_qs(url.query).items()}
+            self.route(method, url.path, query)
+        except (BrokenPipeError, ConnectionResetError):
+            return
+        except RequestError as exc:
+            self.respond({"error": str(exc)}, exc.status)
+        except DocumentError as exc:
+            self.respond({"error": str(exc)}, 422)
+        except Exception:
+            LOG.exception("Operace selhala")
+            self.respond({"error": "Zpracování selhalo. Podrobnosti jsou v diagnostickém logu."}, 500)
+
+    def check_client(self):
+        port = self.server.server_port
+        permitted = {f"127.0.0.1:{port}", f"localhost:{port}"}
+        host = self.headers.get("Host", "").lower()
+        if host not in permitted:
+            raise RequestError(403, "Tato aplikace přijímá místní požadavky.")
+        origin = self.headers.get("Origin")
+        if (origin and origin != "http://" + host) or self.headers.get("Sec-Fetch-Site") == "cross-site":
+            raise RequestError(403, "Požadavek přišel z jiné stránky.")
+
+    def do_GET(self):
+        self.run_route("GET")
+
+    def do_POST(self):
+        self.run_route("POST")
+
+    def page_index(self, value, doc):
+        if not value.isascii() or not value.isdigit() or len(value) > 4 or int(value) >= len(doc.results):
+            raise RequestError(400, "Neplatné číslo strany.")
+        return int(value)
+
+    def route(self, method, path, q):
+        library = self.server.library
+        if method == "GET" and (path == "/" or path.startswith("/static/")):
+            static = ROOT / "static"
+            name = "index.html" if path == "/" else path.removeprefix("/static/")
+            file = (static / name).resolve()
+            if static not in file.parents or not file.is_file():
+                raise RequestError(404, "Soubor se nenašel.")
+            return self.reply(file.read_bytes(), mimetypes.guess_type(name)[0] or "application/octet-stream")
+
+        if method == "GET" and path == "/api/demo":
+            return self.respond(library.demo().describe())
+        if method == "GET" and path == "/api/status":
+            from .recognition import diagnostics
+            return self.respond(diagnostics())
+        if method == "POST" and path == "/api/import":
+            length = self.headers.get("Content-Length", "")
+            if not length.isascii() or not length.isdigit() or len(length) > 10 or not 0 < int(length) <= MAX_FILE:
+                raise RequestError(413, "Vyberte neprázdný soubor o velikosti nejvýše 64 MiB.")
+            data = self.rfile.read(int(length))
+            if len(data) != int(length):
+                raise RequestError(400, "Přenos souboru se přerušil.")
+            return self.respond(library.add(q.get("name") or q.get("filename") or "Dokument", data).describe(), 201)
+        if method == "POST" and path == "/api/forget":
+            doc = library.get(q.get("id"))
+            with library.lock:
+                library.items.pop(doc.id, None)
+            return self.respond({"ok": True})
+        if method == "GET" and path.startswith("/api/image/"):
+            match = re.fullmatch(r"/api/image/([a-f0-9]{32})/([0-9]{1,4})", path)
+            if not match:
+                raise RequestError(404, "Obraz se nenašel.")
+            doc = library.get(match[1])
+            page = self.page_index(match[2], doc)
+            img = doc.source.render(page)
+            stream = io.BytesIO()
+            img.save(stream, format="PNG", compress_level=2)
+            return self.reply(stream.getvalue(), "image/png")
+        if method == "POST" and path == "/api/recognize":
+            from .layout import analyze_page
+            from .recognition import recognize_image
+            doc = library.get(q.get("id"))
+            page = self.page_index(q.get("page", "0"), doc)
+            languages = q.get("languages", "ces+eng")
+            if not re.fullmatch(r"[a-z]{3}(?:\+[a-z]{3}){0,3}", languages):
+                raise RequestError(400, "Neplatný výběr jazyků OCR.")
+            with ENGINE_SLOT:
+                img = doc.source.render(page)
+                try:
+                    recognized = recognize_image(img, languages, q.get("deskew", "1") != "0", q.get("second", "1") != "0")
+                except (ValueError, RuntimeError) as exc:
+                    raise RequestError(422, str(exc)) from exc
+                result = analyze_page(img, recognized)
+                with doc.lock:
+                    doc.results[page] = result
+            LOG.info("Strana %d rozpoznána, motory %s, řádky %d", page+1, result["engines"], len(result["lines"]))
+            return self.respond(result)
+        if method == "GET" and path == "/api/export":
+            from .exports import export_document
+            doc = library.get(q.get("id"))
+            fmt = q.get("format", "txt")
+            if fmt not in EXPORT_TYPES:
+                raise RequestError(400, "Neznámý formát exportu.")
+            with doc.lock:
+                if any(page is None for page in doc.results):
+                    raise RequestError(409, "Před exportem rozpoznejte všechny strany dokumentu.")
+                data = export_document(list(doc.results), fmt)
+            name = Path(doc.name.replace("\\", "/")).stem + "." + fmt
+            return self.reply(data, EXPORT_TYPES[fmt], disposition="attachment; filename*=UTF-8''" + quote(name, safe=""))
+        raise RequestError(HTTPStatus.NOT_FOUND, "Požadovaná stránka se nenašla.")

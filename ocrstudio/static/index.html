@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="cs">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <link rel="icon" href="/static/mark.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/static/style.css" />
+    <title>OCR Studio</title>
+    <script defer src="/static/app.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#workspace">Přejít na dokument</a>
+    <header class="appbar">
+      <div class="brand">
+        <img src="/static/mark.svg" alt="" width="31" height="31" /><span>OCR <b>Studio</b></span>
+      </div>
+      <nav class="tabs" aria-label="Pracovní režim">
+        <button data-tab="compare" aria-current="page"><i data-icon="compare"></i>Porovnání</button>
+        <button data-tab="review">
+          <i data-icon="scan"></i>Kontrola<span class="tab-count" id="review-count" hidden></span>
+        </button>
+        <button data-tab="export"><i data-icon="export"></i>Export</button>
+      </nav>
+      <span class="local"><b></b>Lokální režim</span>
+    </header>
+    <div class="app-layout">
+      <aside class="rail" aria-label="Nástroje">
+        <button
+          class="rail-action"
+          data-action="files"
+          title="Průzkumník dokumentů"
+          aria-label="Průzkumník dokumentů"
+        >
+          <i data-icon="folder"></i>
+        </button>
+        <button
+          class="rail-action active"
+          data-tab="compare"
+          title="Porovnání (Alt+1)"
+          aria-label="Porovnání"
+        >
+          <i data-icon="compare"></i>
+        </button>
+        <button class="rail-action" data-tab="review" title="Kontrola (Alt+2)" aria-label="Kontrola">
+          <i data-icon="scan"></i>
+        </button>
+        <button class="rail-action" data-tab="export" title="Export (Alt+3)" aria-label="Export">
+          <i data-icon="export"></i>
+        </button>
+        <div class="rail-bottom">
+          <button
+            class="rail-action"
+            data-action="settings"
+            title="Nastavení rozpoznání"
+            aria-label="Nastavení rozpoznání"
+          >
+            <i data-icon="sliders"></i>
+          </button>
+          <button class="rail-action" data-action="help" title="Nápověda" aria-label="Nápověda">
+            <i data-icon="help"></i>
+          </button>
+        </div>
+      </aside>
+      <main id="workspace" tabindex="-1">
+        <section class="context" aria-labelledby="doc-name">
+          <div class="context-text">
+            <div class="crumb">
+              <button data-action="files">Dokumenty</button><i data-icon="chevronRight"></i
+              ><span id="crumb-file">Pracovní plocha</span>
+            </div>
+            <h1 id="doc-name">Pracovní plocha</h1>
+            <div id="doc-meta" class="doc-meta"></div>
+          </div>
+          <div class="context-actions">
+            <button class="button" data-action="open"><i data-icon="folderOpen"></i>Otevřít</button>
+            <button class="button primary" id="recognize" data-action="recognize" disabled>
+              <i data-icon="scan"></i>Rozpoznat
+            </button>
+            <button
+              class="button mobile-settings"
+              data-action="settings"
+              title="Nastavení rozpoznání"
+              aria-label="Nastavení rozpoznání"
+            >
+              <i data-icon="sliders"></i>
+            </button>
+          </div>
+        </section>
+        <div id="alert" role="status" hidden></div>
+        <section class="surface" id="surface" aria-label="Porovnání dokumentu">
+          <div class="surface-head">
+            <div class="view-title">
+              <i data-icon="compare" id="view-icon"></i>
+              <h2 id="view-title">Porovnání stránky</h2>
+            </div>
+            <div class="document-tools">
+              <div class="pages" aria-label="Stránkování">
+                <button
+                  class="icon"
+                  data-action="prev-page"
+                  title="Předchozí strana"
+                  aria-label="Předchozí strana"
+                  disabled
+                >
+                  <i data-icon="chevronLeft"></i>
+                </button>
+                <span id="page-status">– / –</span>
+                <button
+                  class="icon"
+                  data-action="next-page"
+                  title="Další strana"
+                  aria-label="Další strana"
+                  disabled
+                >
+                  <i data-icon="chevronRight"></i>
+                </button>
+              </div>
+              <div id="zoom-tools" class="zoom-tools">
+                <button class="icon" data-action="smaller" title="Oddálit" aria-label="Oddálit">
+                  <i data-icon="minus"></i>
+                </button>
+                <button
+                  class="zoom-reset"
+                  data-action="fit"
+                  title="Přizpůsobit šířce panelu"
+                  id="zoom-value"
+                >
+                  100 %
+                </button>
+                <button class="icon" data-action="larger" title="Přiblížit" aria-label="Přiblížit">
+                  <i data-icon="plus"></i>
+                </button>
+                <button
+                  class="icon fit"
+                  data-action="fit"
+                  title="Přizpůsobit šířce panelu"
+                  aria-label="Přizpůsobit šířce panelu"
+                >
+                  <i data-icon="expand"></i>
+                </button>
+              </div>
+            </div>
+          </div>
+          <div id="view"></div>
+        </section>
+        <div id="inspector"></div>
+        <footer class="foot">
+          <span><i data-icon="shield"></i>Zpracování v tomto zařízení</span><span id="engine-status"></span>
+        </footer>
+      </main>
+    </div>
+    <dialog id="dialog"><div id="dialog-content"></div></dialog>
+    <input
+      id="file-picker"
+      type="file"
+      accept=".png,.jpg,.jpeg,.pdf,.tif,.tiff,.bmp,.webp"
+      multiple
+      hidden
+    />
+    <input id="folder-picker" type="file" multiple webkitdirectory hidden />
+    <div id="drop-overlay" hidden>
+      <div><i data-icon="upload"></i>Otevřít dokumenty</div>
+    </div>
+    <div id="live" class="sr" role="status" aria-live="polite"></div>
+  </body>
+</html>

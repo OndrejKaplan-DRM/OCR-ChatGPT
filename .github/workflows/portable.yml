@@ -1,0 +1,49 @@
+name: Portable OCR Studio
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  portable:
+    name: ${{ matrix.label }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2022
+            label: Windows x64
+            file: OCR-Studio-Windows-x64.zip
+          - os: ubuntu-24.04
+            label: Linux x64
+            file: OCR-Studio-Linux-x64.tar.gz
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Install runtime and freezer
+        run: python -m pip install . pyinstaller==6.22.3
+      - name: Build, relocate and exercise both OCR engines
+        run: python scripts/build_portable.py
+      - name: Upload tested archive
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist/${{ matrix.file }}
+          archive: false
+          if-no-files-found: error
+          retention-days: 30
+      - name: Upload SHA-256
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist/${{ matrix.file }}.sha256
+          archive: false
+          if-no-files-found: error
+          retention-days: 30

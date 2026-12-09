@@ -1,0 +1,492 @@
+{
+  "schema": 1,
+  "unit": "NFC code point",
+  "cases": [
+    {
+      "id": "cesky-dopis",
+      "description": "Čistý český dopis se dvěma odstavci",
+      "image": "images/cesky-dopis.png",
+      "lines": [
+        {
+          "text": "Zápis z kontroly",
+          "box": [
+            55,
+            49,
+            470,
+            96
+          ]
+        },
+        {
+          "text": "Příští měření proběhne ve čtvrtek.",
+          "box": [
+            55,
+            144,
+            533,
+            172
+          ]
+        },
+        {
+          "text": "Řidič převzal klíče, účtenku i přílohu.",
+          "box": [
+            55,
+            187,
+            570,
+            219
+          ]
+        },
+        {
+          "text": "Věra Žáková ověřila číslo šarže.",
+          "box": [
+            55,
+            272,
+            498,
+            298
+          ]
+        },
+        {
+          "text": "Podpis doplní až po návratu z dílny.",
+          "box": [
+            55,
+            323,
+            548,
+            351
+          ]
+        }
+      ],
+      "tables": []
+    },
+    {
+      "id": "citlive-hodnoty",
+      "description": "Částky, desetinná čárka a podobné identifikátory",
+      "image": "images/citlive-hodnoty.png",
+      "lines": [
+        {
+          "text": "Předávací údaje",
+          "box": [
+            54,
+            45,
+            415,
+            86
+          ]
+        },
+        {
+          "text": "Objednávka",
+          "box": [
+            54,
+            136,
+            221,
+            164
+          ]
+        },
+        {
+          "text": "CZ-001708",
+          "box": [
+            460,
+            138,
+            623,
+            160
+          ],
+          "field": "objednavka"
+        },
+        {
+          "text": "Variabilní symbol",
+          "box": [
+            54,
+            210,
+            294,
+            238
+          ]
+        },
+        {
+          "text": "00010815",
+          "box": [
+            460,
+            212,
+            605,
+            234
+          ],
+          "field": "variabilni_symbol"
+        },
+        {
+          "text": "Kontrolní kód",
+          "box": [
+            54,
+            284,
+            237,
+            306
+          ]
+        },
+        {
+          "text": "IO1-0O8",
+          "box": [
+            460,
+            286,
+            586,
+            308
+          ],
+          "field": "kod"
+        },
+        {
+          "text": "Základ",
+          "box": [
+            54,
+            358,
+            149,
+            380
+          ]
+        },
+        {
+          "text": "19 809,05 Kč",
+          "box": [
+            460,
+            358,
+            677,
+            387
+          ],
+          "field": "zaklad"
+        },
+        {
+          "text": "Dobropis",
+          "box": [
+            54,
+            433,
+            179,
+            460
+          ]
+        },
+        {
+          "text": "−1 280,70 Kč",
+          "box": [
+            460,
+            432,
+            677,
+            461
+          ],
+          "field": "dobropis"
+        }
+      ],
+      "tables": []
+    },
+    {
+      "id": "mrizka",
+      "description": "Ohraničená tabulka včetně prázdné buňky",
+      "image": "images/mrizka.png",
+      "lines": [
+        {
+          "text": "Přehled zásob",
+          "box": [
+            45,
+            34,
+            363,
+            66
+          ]
+        },
+        {
+          "text": "Položka",
+          "box": [
+            64,
+            139,
+            186,
+            161
+          ]
+        },
+        {
+          "text": "Kód",
+          "box": [
+            474,
+            139,
+            535,
+            161
+          ]
+        },
+        {
+          "text": "Počet",
+          "box": [
+            738,
+            139,
+            827,
+            161
+          ]
+        },
+        {
+          "text": "Pásek",
+          "box": [
+            64,
+            211,
+            146,
+            233
+          ]
+        },
+        {
+          "text": "0062",
+          "box": [
+            474,
+            213,
+            545,
+            233
+          ],
+          "field": "radek_1_1"
+        },
+        {
+          "text": "16",
+          "box": [
+            738,
+            213,
+            774,
+            233
+          ],
+          "field": "radek_1_2"
+        },
+        {
+          "text": "Čidlo",
+          "box": [
+            64,
+            279,
+            134,
+            305
+          ]
+        },
+        {
+          "text": "0801",
+          "box": [
+            474,
+            285,
+            545,
+            305
+          ],
+          "field": "radek_2_1"
+        },
+        {
+          "text": "3",
+          "box": [
+            738,
+            285,
+            756,
+            305
+          ],
+          "field": "radek_2_2"
+        },
+        {
+          "text": "Kryt",
+          "box": [
+            64,
+            357,
+            121,
+            383
+          ]
+        },
+        {
+          "text": "27",
+          "box": [
+            738,
+            357,
+            774,
+            377
+          ],
+          "field": "radek_3_2"
+        }
+      ],
+      "tables": [
+        {
+          "box": [
+            44,
+            119,
+            993,
+            407
+          ],
+          "rows": [
+            [
+              "Položka",
+              "Kód",
+              "Počet"
+            ],
+            [
+              "Pásek",
+              "0062",
+              "16"
+            ],
+            [
+              "Čidlo",
+              "0801",
+              "3"
+            ],
+            [
+              "Kryt",
+              "",
+              "27"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dva-sloupce",
+      "description": "Dva samostatné textové sloupce pod titulkem",
+      "image": "images/dva-sloupce.png",
+      "lines": [
+        {
+          "text": "Terénní poznámky",
+          "box": [
+            48,
+            44,
+            501,
+            88
+          ]
+        },
+        {
+          "text": "Severní trasa",
+          "box": [
+            48,
+            153,
+            285,
+            179
+          ]
+        },
+        {
+          "text": "Na hrázi přibylo zábradlí.",
+          "box": [
+            48,
+            217,
+            386,
+            243
+          ]
+        },
+        {
+          "text": "Povrch zůstává suchý.",
+          "box": [
+            48,
+            280,
+            336,
+            308
+          ]
+        },
+        {
+          "text": "Vzorek odebrala Eva.",
+          "box": [
+            47,
+            348,
+            330,
+            368
+          ]
+        },
+        {
+          "text": "Jižní trasa",
+          "box": [
+            683,
+            153,
+            869,
+            186
+          ]
+        },
+        {
+          "text": "U lesa opravili chodník.",
+          "box": [
+            686,
+            217,
+            998,
+            243
+          ]
+        },
+        {
+          "text": "Voda odtéká do strouhy.",
+          "box": [
+            685,
+            282,
+            1002,
+            308
+          ]
+        },
+        {
+          "text": "Měření zopakuje Petr.",
+          "box": [
+            686,
+            347,
+            975,
+            373
+          ]
+        }
+      ],
+      "tables": []
+    },
+    {
+      "id": "sikmy-sum",
+      "description": "Tisk pootočený o 3 stupně s rozostřením a šumem",
+      "image": "images/sikmy-sum.png",
+      "lines": [
+        {
+          "text": "Protokol o zkoušce",
+          "box": [
+            84,
+            69,
+            543,
+            128
+          ]
+        },
+        {
+          "text": "Zápis pořídil správce skladu.",
+          "box": [
+            89,
+            169,
+            492,
+            219
+          ]
+        },
+        {
+          "text": "Přístroj zaznamenal dvě odchylky.",
+          "box": [
+            92,
+            220,
+            567,
+            274
+          ]
+        },
+        {
+          "text": "Teplota vzorku",
+          "box": [
+            96,
+            320,
+            301,
+            359
+          ]
+        },
+        {
+          "text": "18,05 °C",
+          "box": [
+            442,
+            307,
+            568,
+            339
+          ],
+          "field": "teplota"
+        },
+        {
+          "text": "Čas odběru",
+          "box": [
+            100,
+            376,
+            261,
+            412
+          ]
+        },
+        {
+          "text": "09.18",
+          "box": [
+            446,
+            368,
+            527,
+            394
+          ],
+          "field": "cas"
+        }
+      ],
+      "tables": []
+    },
+    {
+      "id": "prazdna",
+      "description": "Prázdný list pro kontrolu vloženého textu",
+      "image": "images/prazdna.png",
+      "lines": [],
+      "tables": []
+    }
+  ]
+}

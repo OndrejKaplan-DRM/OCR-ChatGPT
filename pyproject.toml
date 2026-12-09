@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ocrstudio"
+version = "0.1.0"
+description = "Local Czech/English OCR with independent readings, geometry and review"
+requires-python = ">=3.11,<3.15"
+dependencies = [
+  "Pillow>=11.3,<14",
+  "numpy>=1.26,<3",
+  "pypdfium2>=5.13,<6",
+  "python-docx>=1.2,<2",
+  "openpyxl>=3.1.5,<4",
+  "tesserocr==2.13.0",
+  "rapidocr-onnxruntime==1.4.4",
+]
+
+[project.scripts]
+ocrstudio = "ocrstudio.__main__:main"
+
+[tool.setuptools.packages.find]
+include = ["ocrstudio*"]
+namespaces = false
+
+[tool.setuptools.package-data]
+ocrstudio = ["static/*", "assets/*"]

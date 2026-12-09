@@ -1,0 +1,69 @@
+import io
+import json
+import threading
+import unittest
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+from PIL import Image
+from docx import Document
+
+from ocrstudio.service import StudioServer
+
+
+class ServiceTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.server = StudioServer()
+        cls.base = f"http://127.0.0.1:{cls.server.server_port}"
+        cls.thread = threading.Thread(target=cls.server.serve_forever)
+        cls.thread.start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+        cls.thread.join()
+        cls.server.server_close()
+
+    def fetch(self, path, data=None, headers=None):
+        with urlopen(Request(self.base + path, data=data, headers=headers or {}), timeout=10) as response:
+            return response.read()
+
+    def test_sample_to_source_to_word(self):
+        info = json.loads(self.fetch("/api/demo"))
+        with Image.open(io.BytesIO(self.fetch(info["pages"][0]["image"]))) as image:
+            self.assertEqual(image.width, info["results"][0]["width"])
+        content = self.fetch("/api/export?id=" + info["id"] + "&format=docx")
+        document = Document(io.BytesIO(content))
+        self.assertIn("Dodací list", " ".join(p.text for p in document.paragraphs))
+        self.assertGreater(len(document.tables), 0)
+
+    def test_import_failed_recognition_does_not_create_export_and_close_reclaims_document(self):
+        data = io.BytesIO()
+        Image.new("RGB", (20, 20)).save(data, "BMP")
+        info = json.loads(self.fetch("/api/import?filename=one.bmp", data.getvalue()))
+        self.assertEqual(info["name"], "one.bmp")
+        key = info["id"]
+        self.assertEqual(info["results"], [None])
+        with self.assertRaises(HTTPError) as err:
+            self.fetch("/api/recognize?id=" + key + "&page=4", b"")
+        self.assertEqual(err.exception.code, 400)
+        with self.assertRaises(HTTPError) as err:
+            self.fetch("/api/export?id=" + key)
+        self.assertEqual(err.exception.code, 409)
+        self.assertEqual(json.loads(self.fetch("/api/forget?id=" + key, b"")), {"ok": True})
+        with self.assertRaises(HTTPError) as err:
+            self.fetch(info["pages"][0]["image"])
+        self.assertEqual(err.exception.code, 404)
+
+    def test_reject_cross_site_and_nonlocal_host(self):
+        for headers in ({"Host": "invalid.example"}, {"Origin": "https://invalid.example"}):
+            with self.subTest(headers=headers), self.assertRaises(HTTPError) as err:
+                self.fetch("/api/demo", headers=headers)
+            self.assertEqual(err.exception.code, 403)
+
+    def test_corrupt_file_has_actionable_diagnostic(self):
+        with self.assertRaises(HTTPError) as err:
+            self.fetch("/api/import?name=test.png", b"not an image")
+        self.assertEqual(err.exception.code, 422)
+        self.assertTrue(json.load(err.exception)["error"])

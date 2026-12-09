@@ -1,0 +1,116 @@
+{
+  "schema": 1,
+  "corpus_sha256": "383ee541a92bfe81814f98fa6ac59f6ef8fa1dc62cf59d0cf740645316a4a54f",
+  "settings": {
+    "languages": "ces+eng",
+    "deskew": true,
+    "second_engine_requested": true
+  },
+  "runtime": {
+    "python": "3.12.14",
+    "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+    "pillow": "13.0.0",
+    "tesserocr": "2.13.0",
+    "rapidocr-onnxruntime": "1.4.4",
+    "onnxruntime": "1.32.0",
+    "opencv-python": "5.1.0.95",
+    "tesseract": "tesseract 5.5.4"
+  },
+  "summary": {
+    "counts": {
+      "agreed_edits": 1,
+      "agreed_ref_chars": 6,
+      "agreed_regions": 1,
+      "document_chars": 36,
+      "document_edits": 9,
+      "exact_lines": 0,
+      "extra_tables": 0,
+      "found_tables": 0,
+      "incorrect_agreed_regions": 1,
+      "label_chars": 32,
+      "matched_lines": 4,
+      "matched_tables": 0,
+      "output_lines": 4,
+      "reference_lines": 5,
+      "reference_tables": 0,
+      "review_lines": 3,
+      "single_lines": 0
+    },
+    "character_error_rate": 0.25,
+    "aligned_agreed_character_error_rate": 0.16666666666666666,
+    "aligned_agreed_character_coverage": 0.1875,
+    "exact_line_rate": 0.0,
+    "exact_field_rate": null,
+    "exact_cell_rate": null
+  },
+  "cases": [
+    {
+      "id": "austen-1894-titul",
+      "counts": {
+        "document_chars": 36,
+        "document_edits": 9,
+        "reference_lines": 5,
+        "output_lines": 4,
+        "review_lines": 3,
+        "single_lines": 0,
+        "label_chars": 32,
+        "matched_lines": 4,
+        "exact_lines": 0,
+        "agreed_regions": 1,
+        "agreed_ref_chars": 6,
+        "agreed_edits": 1,
+        "incorrect_agreed_regions": 1,
+        "reference_tables": 0,
+        "found_tables": 0,
+        "extra_tables": 0,
+        "matched_tables": 0
+      },
+      "engines": [
+        "Tesseract",
+        "RapidOCR"
+      ],
+      "warnings": [],
+      "rotation": 0.0,
+      "text_expected": "PRIDE. and PREJUDICE by Jane Austen,",
+      "text_observed": "PRIDE ant PREFUDICE eYane Slusten,",
+      "line_differences": [
+        {
+          "line": 1,
+          "field": null,
+          "expected": "PRIDE.",
+          "observed": "PRIDE",
+          "status": "agree"
+        },
+        {
+          "line": 2,
+          "field": null,
+          "expected": "and",
+          "observed": "ant",
+          "status": "review"
+        },
+        {
+          "line": 3,
+          "field": null,
+          "expected": "PREJUDICE",
+          "observed": "PREFUDICE",
+          "status": "review"
+        },
+        {
+          "line": 4,
+          "field": null,
+          "expected": "by",
+          "observed": "",
+          "status": "missing"
+        },
+        {
+          "line": 5,
+          "field": null,
+          "expected": "Jane Austen,",
+          "observed": "eYane Slusten,",
+          "status": "review"
+        }
+      ],
+      "field_differences": []
+    }
+  ]
+}
