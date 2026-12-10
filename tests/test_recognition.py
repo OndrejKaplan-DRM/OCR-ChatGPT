@@ -33,6 +33,59 @@ class RecognitionTests(unittest.TestCase):
             self.assertAlmostEqual(ocr._estimate_rotation(tilted), -degrees, delta=.5)
         self.assertEqual(ocr._estimate_rotation(Image.new("RGB", (600, 400), "white")), 0)
 
+    def test_eight_degree_gray_scanner_margins_do_not_hide_the_text_bands(self):
+        for tilt in (-8, 8):
+            with self.subTest(tilt=tilt):
+                image = self.page.rotate(tilt, expand=True, fillcolor="#bfbfbf",
+                                         resample=Image.Resampling.BICUBIC)
+                self.assertAlmostEqual(ocr._estimate_rotation(image), -tilt, delta=0.5)
+
+    def test_orthogonal_rotation_maps_box_edges_exactly_back_to_the_source(self):
+        image = Image.new("RGB", (380, 151), "white")
+        ImageDraw.Draw(image).rectangle((82, 0, 139, 34), fill="black")
+        for angle in (-90, 90, 180):
+            with self.subTest(angle=angle):
+                upright, inverse = ocr._rotate(image, angle)
+                box = upright.convert("L").point(lambda p: 255 if p == 0 else 0).getbbox()
+                result = line("A", .95, box)
+                result["words"] = [line("A", .95, box)]
+                ocr._source_boxes([result], inverse, image.size)
+                self.assertEqual(result["box"], [82, 0, 140, 35])
+                self.assertEqual(result["words"][0]["box"], result["box"])
+                self.assertEqual(result["layout_box"], list(box))
+
+    def test_rotated_layout_reads_upright_and_preserves_source_highlights(self):
+        from ocrstudio.layout import analyze_page
+        from ocrstudio.benchmark import iou
+
+        normal = Image.new("RGB", (920, 420), "white")
+        draw = ImageDraw.Draw(normal)
+        font = ImageFont.load_default(size=38)
+        lines = ["First reading 157", "Next reading 268", "Last reading 379"]
+        refs = []
+        for i, text in enumerate(lines):
+            xy = (60, 65 + i * 95)
+            draw.text(xy, text, fill="black", font=font)
+            refs.append(draw.textbbox(xy, text, font=font))
+        if "Tesseract" not in ocr.diagnostics("eng")["engines"]:
+            self.skipTest("Tesseract with English weights required")
+        for transpose, correction in [(Image.Transpose.ROTATE_270, 90), (Image.Transpose.ROTATE_90, -90)]:
+            with self.subTest(correction=correction):
+                source = normal.transpose(transpose)
+                reading = ocr.recognize_image(source, languages="eng", second_engine=False)
+                page = analyze_page(source, reading)
+                self.assertEqual(page["rotation"], correction)
+                self.assertEqual((page["layout_width"], page["layout_height"]), normal.size)
+                self.assertEqual([l["text"] for l in page["lines"]], lines)
+                for observed, ref in zip(page["lines"], refs):
+                    left, top, right, bottom = ref
+                    if correction == 90:
+                        original = [normal.height - bottom, left, normal.height - top, right]
+                    else:
+                        original = [top, normal.width - right, bottom, normal.width - left]
+                    self.assertGreater(iou(observed["layout_box"], ref), 0.8)
+                    self.assertGreater(iou(observed["box"], original), 0.8)
+
     def test_inverse_rotation_matches_original_ink_in_both_axes(self):
         image = Image.new("RGB", (360, 140), "white")
         ImageDraw.Draw(image).rectangle((258, 22, 303, 40), fill="black")

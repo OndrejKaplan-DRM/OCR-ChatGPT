@@ -49,7 +49,8 @@
       "alternative_count": 12,
       "differences": [],
       "source": "primary",
-      "id": "L1"
+      "id": "L1",
+      "context_checks": []
     },
     {
       "text": "Papírenské potřeby",
@@ -90,7 +91,8 @@
       "alternative_count": 18,
       "differences": [],
       "source": "primary",
-      "id": "L2"
+      "id": "L2",
+      "context_checks": []
     },
     {
       "text": "Dodací list",
@@ -131,7 +133,8 @@
       "alternative_count": 11,
       "differences": [],
       "source": "primary",
-      "id": "L3"
+      "id": "L3",
+      "context_checks": []
     },
     {
       "text": "DL-2026-041",
@@ -162,14 +165,15 @@
       "alternative_count": 11,
       "differences": [],
       "source": "primary",
-      "id": "L4"
+      "id": "L4",
+      "context_checks": []
     },
     {
-      "text": "Odběratel Datum dodání",
+      "text": "Odběratel",
       "box": [
         77,
         498,
-        838,
+        204,
         529
       ],
       "words": [
@@ -182,45 +186,26 @@
             529
           ],
           "confidence": 0.9271985626220703
-        },
-        {
-          "text": "Datum",
-          "box": [
-            657,
-            503,
-            739,
-            520
-          ],
-          "confidence": 0.9600072479248047
-        },
-        {
-          "text": "dodání",
-          "box": [
-            750,
-            502,
-            838,
-            520
-          ],
-          "confidence": 0.9671204376220703
         }
       ],
-      "confidence": 0.9514421081542969,
+      "confidence": 0.9271985626220703,
       "alternative_confidence": 0.9985105527771844,
-      "alternative": "Odběratel Datum dodání",
+      "alternative": "Odběratel",
       "status": "agree",
       "reasons": [],
-      "char_count": 22,
-      "alternative_count": 22,
+      "char_count": 9,
+      "alternative_count": 9,
       "differences": [],
       "source": "primary",
-      "id": "L5"
+      "id": "L5",
+      "context_checks": []
     },
     {
-      "text": "Ateliér Sever s.r.o. 08. 12. 2026",
+      "text": "Ateliér Sever s.r.o.",
       "box": [
         76,
         552,
-        850,
+        357,
         577
       ],
       "words": [
@@ -253,7 +238,103 @@
             577
           ],
           "confidence": 0.9675059509277344
+        }
+      ],
+      "confidence": 0.9675059509277344,
+      "alternative_confidence": 0.997881019115448,
+      "alternative": "Ateliér Sever s.r.o.",
+      "status": "agree",
+      "reasons": [],
+      "char_count": 20,
+      "alternative_count": 20,
+      "differences": [],
+      "source": "primary",
+      "id": "L6",
+      "context_checks": []
+    },
+    {
+      "text": "Brno",
+      "box": [
+        79,
+        601,
+        137,
+        621
+      ],
+      "words": [
+        {
+          "text": "Brno",
+          "box": [
+            79,
+            601,
+            137,
+            621
+          ],
+          "confidence": 0.9671814727783203
+        }
+      ],
+      "confidence": 0.9671814727783203,
+      "alternative_confidence": 0.9996274411678314,
+      "alternative": "Brno",
+      "status": "agree",
+      "reasons": [],
+      "char_count": 4,
+      "alternative_count": 4,
+      "differences": [],
+      "source": "primary",
+      "id": "L7",
+      "context_checks": []
+    },
+    {
+      "text": "Datum dodání",
+      "box": [
+        657,
+        502,
+        838,
+        520
+      ],
+      "words": [
+        {
+          "text": "Datum",
+          "box": [
+            657,
+            503,
+            739,
+            520
+          ],
+          "confidence": 0.9600072479248047
         },
+        {
+          "text": "dodání",
+          "box": [
+            750,
+            502,
+            838,
+            520
+          ],
+          "confidence": 0.9671204376220703
+        }
+      ],
+      "confidence": 0.9600072479248047,
+      "alternative_confidence": 0.9991682519515356,
+      "alternative": "Datum dodání",
+      "status": "agree",
+      "reasons": [],
+      "char_count": 12,
+      "alternative_count": 12,
+      "differences": [],
+      "source": "primary",
+      "id": "L8",
+      "context_checks": []
+    },
+    {
+      "text": "08. 12. 2026",
+      "box": [
+        657,
+        552,
+        850,
+        575
+      ],
+      "words": [
         {
           "text": "08.",
           "box": [
@@ -285,58 +366,28 @@
           "confidence": 0.9517547607421875
         }
       ],
-      "confidence": 0.9550566101074218,
+      "confidence": 0.9369709777832032,
       "alternative_confidence": 0.9943159005858682,
-      "alternative": "Ateliér Sever s.r.o. 08. 12.2026",
+      "alternative": "08. 12.2026",
       "status": "review",
       "reasons": [
         "Přepisy se liší.",
         "Počty znaků na řádku se liší."
       ],
-      "char_count": 33,
-      "alternative_count": 32,
+      "char_count": 12,
+      "alternative_count": 11,
       "differences": [
         {
           "op": "delete",
-          "start": 28,
-          "end": 29,
-          "alternative_start": 28,
-          "alternative_end": 28
+          "start": 7,
+          "end": 8,
+          "alternative_start": 7,
+          "alternative_end": 7
         }
       ],
       "source": "primary",
-      "id": "L6"
-    },
-    {
-      "text": "Brno",
-      "box": [
-        79,
-        601,
-        137,
-        621
-      ],
-      "words": [
-        {
-          "text": "Brno",
-          "box": [
-            79,
-            601,
-            137,
-            621
-          ],
-          "confidence": 0.9671814727783203
-        }
-      ],
-      "confidence": 0.9671814727783203,
-      "alternative_confidence": 0.9996274411678314,
-      "alternative": "Brno",
-      "status": "agree",
-      "reasons": [],
-      "char_count": 4,
-      "alternative_count": 4,
-      "differences": [],
-      "source": "primary",
-      "id": "L7"
+      "id": "L9",
+      "context_checks": []
     },
     {
       "text": "Polozka",
@@ -377,7 +428,8 @@
         }
       ],
       "source": "primary",
-      "id": "L8"
+      "id": "L10",
+      "context_checks": []
     },
     {
       "text": "Kod",
@@ -418,7 +470,8 @@
         }
       ],
       "source": "primary",
-      "id": "L9"
+      "id": "L11",
+      "context_checks": []
     },
     {
       "text": "Počet",
@@ -449,7 +502,8 @@
       "alternative_count": 5,
       "differences": [],
       "source": "primary",
-      "id": "L10"
+      "id": "L12",
+      "context_checks": []
     },
     {
       "text": "Papír A4",
@@ -490,7 +544,8 @@
       "alternative_count": 8,
       "differences": [],
       "source": "primary",
-      "id": "L11"
+      "id": "L13",
+      "context_checks": []
     },
     {
       "text": "MP-041",
@@ -521,7 +576,8 @@
       "alternative_count": 6,
       "differences": [],
       "source": "primary",
-      "id": "L12"
+      "id": "L14",
+      "context_checks": []
     },
     {
       "text": "12 bal.",
@@ -562,7 +618,8 @@
       "alternative_count": 7,
       "differences": [],
       "source": "primary",
-      "id": "L13"
+      "id": "L15",
+      "context_checks": []
     },
     {
       "text": "Obálky C5",
@@ -603,7 +660,8 @@
       "alternative_count": 9,
       "differences": [],
       "source": "primary",
-      "id": "L14"
+      "id": "L16",
+      "context_checks": []
     },
     {
       "text": "MP-018",
@@ -634,7 +692,8 @@
       "alternative_count": 6,
       "differences": [],
       "source": "primary",
-      "id": "L15"
+      "id": "L17",
+      "context_checks": []
     },
     {
       "text": "8 bal.",
@@ -675,7 +734,8 @@
       "alternative_count": 6,
       "differences": [],
       "source": "primary",
-      "id": "L16"
+      "id": "L18",
+      "context_checks": []
     },
     {
       "text": "Desky modré",
@@ -716,7 +776,8 @@
       "alternative_count": 11,
       "differences": [],
       "source": "primary",
-      "id": "L17"
+      "id": "L19",
+      "context_checks": []
     },
     {
       "text": "MP-112",
@@ -747,7 +808,8 @@
       "alternative_count": 6,
       "differences": [],
       "source": "primary",
-      "id": "L18"
+      "id": "L20",
+      "context_checks": []
     },
     {
       "text": "24 ks",
@@ -788,7 +850,8 @@
       "alternative_count": 5,
       "differences": [],
       "source": "primary",
-      "id": "L19"
+      "id": "L21",
+      "context_checks": []
     },
     {
       "text": "Poznámka",
@@ -819,7 +882,8 @@
       "alternative_count": 8,
       "differences": [],
       "source": "primary",
-      "id": "L20"
+      "id": "L22",
+      "context_checks": []
     },
     {
       "text": "Zboží převzato v pořádku.",
@@ -890,7 +954,8 @@
         }
       ],
       "source": "primary",
-      "id": "L21"
+      "id": "L23",
+      "context_checks": []
     }
   ],
   "tables": [
@@ -925,7 +990,7 @@
             ],
             "text": "Polozka",
             "line_ids": [
-              "L8"
+              "L10"
             ]
           },
           {
@@ -937,7 +1002,7 @@
             ],
             "text": "Kod",
             "line_ids": [
-              "L9"
+              "L11"
             ]
           },
           {
@@ -949,7 +1014,7 @@
             ],
             "text": "Počet",
             "line_ids": [
-              "L10"
+              "L12"
             ]
           }
         ],
@@ -963,7 +1028,7 @@
             ],
             "text": "Papír A4",
             "line_ids": [
-              "L11"
+              "L13"
             ]
           },
           {
@@ -975,7 +1040,7 @@
             ],
             "text": "MP-041",
             "line_ids": [
-              "L12"
+              "L14"
             ]
           },
           {
@@ -987,7 +1052,7 @@
             ],
             "text": "12 bal.",
             "line_ids": [
-              "L13"
+              "L15"
             ]
           }
         ],
@@ -1001,7 +1066,7 @@
             ],
             "text": "Obálky C5",
             "line_ids": [
-              "L14"
+              "L16"
             ]
           },
           {
@@ -1013,7 +1078,7 @@
             ],
             "text": "MP-018",
             "line_ids": [
-              "L15"
+              "L17"
             ]
           },
           {
@@ -1025,7 +1090,7 @@
             ],
             "text": "8 bal.",
             "line_ids": [
-              "L16"
+              "L18"
             ]
           }
         ],
@@ -1039,7 +1104,7 @@
             ],
             "text": "Desky modré",
             "line_ids": [
-              "L17"
+              "L19"
             ]
           },
           {
@@ -1051,7 +1116,7 @@
             ],
             "text": "MP-112",
             "line_ids": [
-              "L18"
+              "L20"
             ]
           },
           {
@@ -1063,7 +1128,7 @@
             ],
             "text": "24 ks",
             "line_ids": [
-              "L19"
+              "L21"
             ]
           }
         ]
@@ -1135,11 +1200,11 @@
     },
     {
       "type": "paragraph",
-      "text": "Odběratel Datum dodání",
+      "text": "Odběratel",
       "box": [
         77,
         498,
-        838,
+        204,
         529
       ],
       "line_ids": [
@@ -1148,11 +1213,11 @@
     },
     {
       "type": "paragraph",
-      "text": "Ateliér Sever s.r.o. 08. 12. 2026",
+      "text": "Ateliér Sever s.r.o.",
       "box": [
         76,
         552,
-        850,
+        357,
         577
       ],
       "line_ids": [
@@ -1170,6 +1235,32 @@
       ],
       "line_ids": [
         "L7"
+      ]
+    },
+    {
+      "type": "paragraph",
+      "text": "Datum dodání",
+      "box": [
+        657,
+        502,
+        838,
+        520
+      ],
+      "line_ids": [
+        "L8"
+      ]
+    },
+    {
+      "type": "paragraph",
+      "text": "08. 12. 2026",
+      "box": [
+        657,
+        552,
+        850,
+        575
+      ],
+      "line_ids": [
+        "L9"
       ]
     },
     {
@@ -1192,7 +1283,7 @@
         1132
       ],
       "line_ids": [
-        "L20"
+        "L22"
       ]
     },
     {
@@ -1205,7 +1296,7 @@
         1190
       ],
       "line_ids": [
-        "L21"
+        "L23"
       ]
     }
   ],
@@ -1221,7 +1312,7 @@
     }
   ],
   "status_counts": {
-    "agree": 17,
+    "agree": 19,
     "review": 4
   }
 }

@@ -2,11 +2,14 @@
 
 import io
 import json
+import re
+from decimal import Decimal
 
 from docx import Document
 from docx.oxml import OxmlElement
 from docx.shared import Emu, Pt
 from openpyxl import Workbook
+from openpyxl.comments import Comment
 from openpyxl.styles import Alignment, Border, Font, Side
 from openpyxl.utils import get_column_letter
 
@@ -78,7 +81,24 @@ def _word(pages, stream):
     document.save(stream)
 
 
-def _excel_value(cell, text):
+_NUMBER = re.compile(r"([+−–—-]?)(0|[1-9][0-9]*)(?:([.,])([0-9]+))?")
+_ID_HEADER = re.compile(r"\b(id|ičo|dič|iban|kód|code|vs|symbol|telefon|tel|psč)\b", re.I)
+
+
+def _number(text):
+    number = _NUMBER.fullmatch(text)
+    if not number:
+        return None
+    sign, integer, _, fraction = number.groups()
+    # Leave ambiguous grouping (e.g. 1.275), leading zeros and >15 digits as text.
+    if len(integer + (fraction or "")) > 15 or (fraction and len(fraction) == 3 and integer != "0"):
+        return None
+    negative = sign in {"−", "-", "–", "—"}
+    value = Decimal(("-" if negative else "") + integer + ("." + fraction if fraction else ""))
+    return value, ("0." + "0" * len(fraction) if fraction else "0")
+
+
+def _excel_value(cell, text, table_data=False, header="", evidence=()):
     # openpyxl infers formulas and Excel error types when assigning raw strings.
     clean = _xml_text(text)
     if len(clean.encode("utf-16-le")) // 2 > 32767:
@@ -86,6 +106,19 @@ def _excel_value(cell, text):
     cell.value = clean
     cell.data_type = "s"
     cell.number_format = "@"
+    parsed = _number(clean) if table_data and not _ID_HEADER.search(header) else None
+    if parsed:
+        # A conflicting digit or sign stays textual. Different dash glyphs with
+        # identical digits have one numeric interpretation and retain their audit note.
+        alternatives = [line["alternative"] for line in evidence if line.get("alternative") is not None]
+        if all((peer := _number(alt)) and peer[0] == parsed[0] for alt in alternatives):
+            cell.value, cell.number_format = parsed
+    reasons = [reason for line in evidence for reason in line.get("reasons", [])]
+    if clean[:1] in {"–", "—"} and parsed:
+        reasons.append("Pomlčka před číslem byla v číselném exportu vyložena jako mínus.")
+    if reasons:
+        note = "Věrný přepis: " + clean + "\n" + "\n".join(dict.fromkeys(reasons))
+        cell.comment = Comment(note, "OCR Studio")
     cell.alignment = Alignment(vertical="top", wrap_text=True)
 
 
@@ -98,13 +131,20 @@ def _excel(pages, stream):
         sheet.title = f"Strana {i + 1}"
         at = 1
         widths = {}
+        by_id = {line["id"]: line for line in page["lines"]}
         for block, data in _page_blocks(page):
             rows = data if block["type"] == "table" else [[data]]
-            for row in rows:
+            is_table = block["type"] == "table"
+            for row_idx, row in enumerate(rows):
                 for col, value in enumerate(row, start=1):
                     cell = sheet.cell(at, col)
-                    _excel_value(cell, value)
-                    if block["type"] == "table":
+                    if is_table:
+                        grid = page["tables"][block["table_index"]]["cells"]
+                        evidence = [by_id[i] for i in grid[row_idx][col - 1]["line_ids"]]
+                        _excel_value(cell, value, True, rows[0][col - 1], evidence)
+                    else:
+                        _excel_value(cell, value)
+                    if is_table:
                         cell.border = border
                     cell.font = Font(name="Calibri", size=11)
                     widths[col] = min(85, max(widths.get(col, 12), len(value) + 2))
@@ -116,7 +156,7 @@ def _excel(pages, stream):
 
 
 def export_document(pages, format):
-    """Export a nonempty sequence of analyzed pages; all OCR cell values remain strings."""
+    """Export a nonempty sequence of analyzed pages; convert unambiguous table values to numbers only in XLSX."""
     pages = list(pages)
     if not pages:
         raise ValueError("Pro export vyberte alespoň jednu stránku.")

@@ -312,7 +312,7 @@ function renderDrawing(paper, r, page) {
     fill: "none",
   });
   for (const table of r.tables || []) {
-    const box = normalizedBox(table.box, w, h);
+    const box = normalizedBox(table.layout_box || table.box, w, h);
     if (!box) continue;
     const [x, y, bw, bh] = box;
     tableGroup.append(svgTag("rect", { x, y, width: bw, height: bh }));
@@ -330,7 +330,7 @@ function renderDrawing(paper, r, page) {
   for (const line of r.lines || []) {
     const words = Array.isArray(line.words) && line.words.length ? line.words : [line];
     for (const item of words) {
-      const box = normalizedBox(item.box, w, h);
+      const box = normalizedBox(item.layout_box || item.box, w, h);
       if (!box || !item.text?.trim()) continue;
       const [x, y, ww, hh] = box;
       const m = metrics.measureText(item.text);
@@ -354,7 +354,7 @@ function renderOverlay(paper, r, page, source) {
   const map = document.createElement("div");
   map.className = "map";
   for (const line of r.lines || []) {
-    const box = normalizedBox(line.box, page.width, page.height);
+    const box = normalizedBox(source ? line.box : line.layout_box || line.box, page.width, page.height);
     if (!box) continue;
     const [x, y, w, h] = box;
     const b = document.createElement("button"),
@@ -372,7 +372,11 @@ function renderOverlay(paper, r, page, source) {
     map.append(b);
   }
   for (const [i, region] of (r.regions || []).entries()) {
-    const box = normalizedBox(region.box, page.width, page.height);
+    const box = normalizedBox(
+      source ? region.box : region.layout_box || region.box,
+      page.width,
+      page.height,
+    );
     if (!box || region.type !== "untranscribed") continue;
     const [x, y, w, h] = box;
     const b = document.createElement("button");
@@ -395,16 +399,16 @@ function paperFor(el, page, r, isSource) {
   padder.className = "padder";
   const paper = document.createElement("div");
   paper.className = "paper";
-  paper.style.aspectRatio = page.width + "/" + page.height;
+  const size =
+    !isSource && r?.layout_width && r?.layout_height
+      ? { width: r.layout_width, height: r.layout_height }
+      : page;
+  paper.style.aspectRatio = size.width + "/" + size.height;
   paper.style.width = state.zoom + "%";
   if (isSource) {
-    const img = document.createElement("img");
-    img.className = "source-image";
-    img.alt = "Původní strana " + (state.page + 1);
-    img.src = fileURL(page.image);
-    paper.append(img);
-  } else renderDrawing(paper, r, page);
-  if (r) renderOverlay(paper, r, page, isSource);
+    paper.append(sourceImage(page));
+  } else renderDrawing(paper, r, size);
+  if (r) renderOverlay(paper, r, size, isSource);
   padder.append(paper);
   el.append(padder);
 }
@@ -456,19 +460,50 @@ function renderCompare() {
       state.busy ? "" : "recognize",
       "Rozpoznat stránku",
     );
-  for (const [a, b] of [
+  if (r) synchronizeScroll(left, right, r, page);
+}
+// Keep the centre of the viewed source area in the comparison pane after deskew.
+function synchronizeScroll(left, right, r, page) {
+  const mirrored = new WeakMap();
+  const upright =
+    r.layout_width && r.layout_height ? { width: r.layout_width, height: r.layout_height } : page;
+  for (const [from, to] of [
     [left, right],
     [right, left],
-  ])
-    a.addEventListener(
+  ]) {
+    from.addEventListener(
       "scroll",
       () => {
-        if (!r) return;
-        if (Math.abs(b.scrollTop - a.scrollTop) > 1) b.scrollTop = a.scrollTop;
-        if (Math.abs(b.scrollLeft - a.scrollLeft) > 1) b.scrollLeft = a.scrollLeft;
+        const expected = mirrored.get(from);
+        if (
+          expected &&
+          Math.abs(from.scrollLeft - expected.x) < 1 &&
+          Math.abs(from.scrollTop - expected.y) < 1
+        )
+          return;
+        mirrored.delete(from);
+        let x = from.scrollLeft,
+          y = from.scrollTop;
+        if (r.rotation && r.layout_width && r.layout_height) {
+          const [start, end] = from === left ? [page, upright] : [upright, page];
+          const angle = ((r.rotation * Math.PI) / 180) * (from === left ? 1 : -1);
+          const a = from.getBoundingClientRect(),
+            b = to.getBoundingClientRect();
+          const source = $(".paper", from).getBoundingClientRect(),
+            target = $(".paper", to).getBoundingClientRect();
+          const u = ((a.left + from.clientWidth / 2 - source.left) / source.width - 0.5) * start.width;
+          const v = ((a.top + from.clientHeight / 2 - source.top) / source.height - 0.5) * start.height;
+          const outX = (Math.cos(angle) * u + Math.sin(angle) * v) / end.width + 0.5;
+          const outY = (-Math.sin(angle) * u + Math.cos(angle) * v) / end.height + 0.5;
+          x = to.scrollLeft + target.left - b.left + target.width * outX - to.clientWidth / 2;
+          y = to.scrollTop + target.top - b.top + target.height * outY - to.clientHeight / 2;
+        }
+        to.scrollTo(x, y);
+        mirrored.set(to, { x: to.scrollLeft, y: to.scrollTop });
       },
       { passive: true },
     );
+  }
 }
 function visibleLines() {
   const lines = result()?.lines || [];
@@ -575,13 +610,117 @@ function renderExport() {
     (complete ? "Stáhnout soubor" : "Rozpoznat zbývající stránky") +
     "</button></div></div>";
 }
-function evidence(name, count, txt) {
+let sourceCache = null;
+function sourceImage(page) {
+  if (sourceCache?.page !== page || (sourceCache.image.complete && !sourceCache.image.naturalWidth)) {
+    const image = new Image();
+    image.className = "source-image";
+    image.alt = "Původní strana " + (state.page + 1);
+    image.src = fileURL(page.image);
+    sourceCache = { page, image };
+  }
+  return sourceCache.image;
+}
+function cropPanel(line) {
+  const words = line.words || [];
+  const numeric = words.findIndex(
+    (word, i) =>
+      /^[−–—-]\s*\d/u.test(word.text) ||
+      (/^[−–—-]$/u.test(word.text) && /^\d/u.test(words[i + 1]?.text || "")),
+  );
+  const options =
+    words.length > 1
+      ? '<select id="crop-target" aria-label="Oblast výřezu"><option value="-1">Celý řádek</option>' +
+        words
+          .map(
+            (w, i) =>
+              '<option value="' +
+              i +
+              '"' +
+              (numeric === i ? " selected" : "") +
+              ">" +
+              esc(w.text) +
+              "</option>",
+          )
+          .join("") +
+        "</select>"
+      : "";
+  return (
+    '<section class="crop"><div class="crop-title"><small>Výřez předlohy</small>' +
+    options +
+    '</div><div class="crop-scroll"><canvas id="source-crop" role="img" aria-label="Původní obraz vybraného textu"></canvas></div></section>'
+  );
+}
+async function drawCrop() {
+  const line = currentLine(),
+    page = currentPage(),
+    canvas = $("#source-crop");
+  if (!line || !page || !canvas) return;
+  const image = sourceImage(page),
+    index = Number($("#crop-target")?.value ?? -1);
+  const target = line.words?.[index];
+  let selected = target?.box || line.box;
+  if (target && /^[−–—-]$/u.test(target.text) && line.words[index + 1]) {
+    const next = line.words[index + 1].box;
+    selected = [
+      Math.min(selected[0], next[0]),
+      Math.min(selected[1], next[1]),
+      Math.max(selected[2], next[2]),
+      Math.max(selected[3], next[3]),
+    ];
+  }
+  const b = normalizedBox(selected, page.width, page.height);
+  if (!b) return;
+  const [x, y, w, h] = b,
+    border = Math.max(3, Math.round(h * 0.2));
+  const x0 = Math.max(0, Math.floor(x) - border),
+    y0 = Math.max(0, Math.floor(y) - border);
+  const width = Math.min(page.width, Math.ceil(x + w) + border) - x0;
+  const height = Math.min(page.height, Math.ceil(y + h) + border) - y0;
+  try {
+    await image.decode();
+    if (!canvas.isConnected || Number($("#crop-target")?.value ?? -1) !== index) return;
+    canvas.width = width;
+    canvas.height = height;
+    canvas.getContext("2d").drawImage(image, x0, y0, width, height, 0, 0, width, height);
+    canvas.dataset.ready = "true";
+    canvas.dataset.sourceBox = [x0, y0, width, height].join(",");
+  } catch {
+    if (canvas.isConnected) canvas.parentElement.textContent = "Výřez se nepodařilo načíst.";
+  }
+}
+function markedText(txt, ranges, alternative) {
+  if (txt == null) return "Čtení není k dispozici.";
+  const chars = Array.from(txt);
+  let html = "",
+    cursor = 0;
+  for (const range of ranges || []) {
+    const start = range[alternative ? "alternative_start" : "start"];
+    const end = range[alternative ? "alternative_end" : "end"];
+    if (
+      !Number.isInteger(start) ||
+      !Number.isInteger(end) ||
+      start < cursor ||
+      end <= start ||
+      end > chars.length
+    )
+      continue;
+    html +=
+      esc(chars.slice(cursor, start).join("")) +
+      "<mark>" +
+      esc(chars.slice(start, end).join("")) +
+      "</mark>";
+    cursor = end;
+  }
+  return html + esc(chars.slice(cursor).join(""));
+}
+function evidence(name, count, txt, ranges, alternative = false) {
   return (
     "<section><small>" +
     esc(name) +
     (count == null ? "" : " · Počet znaků " + esc(count)) +
     "</small><p>" +
-    esc(txt ?? "Čtení není k dispozici.") +
+    markedText(txt, ranges, alternative) +
     "</p></section>"
   );
 }
@@ -618,15 +757,24 @@ function renderInspector() {
     '<button class="icon" data-action="unselect" aria-label="Zavřít detail" title="Zavřít detail">' +
     icon("x") +
     '</button></div></header><div class="evidence">' +
-    evidence(r.engines?.[l.source === "secondary" ? 1 : 0] || "Výstup OCR", l.char_count, l.text) +
+    cropPanel(l) +
+    evidence(
+      r.engines?.[l.source === "secondary" ? 1 : 0] || "Výstup OCR",
+      l.char_count,
+      l.text,
+      l.differences,
+    ) +
     evidence(
       r.engines?.[l.source === "secondary" ? 0 : 1] || "Druhé čtení",
       l.alternative_count,
       l.alternative,
+      l.differences,
+      true,
     ) +
     "</div>" +
     (l.reasons?.length ? '<p class="reasons">' + esc(l.reasons.join(" · ")) + "</p>" : "") +
     "</section>";
+  drawCrop();
 }
 function render() {
   renderHeader();
@@ -983,6 +1131,7 @@ document.addEventListener("change", (event) => {
     state.fileType = el.value;
     $(".file-list").innerHTML = explorerTree();
   }
+  if (el.id === "crop-target") drawCrop();
   if (el.id === "line-filter") {
     state.filter = el.value;
     state.line = null;

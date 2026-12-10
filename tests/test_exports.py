@@ -37,6 +37,23 @@ class ExportTests(unittest.TestCase):
         self.assertIsNone(tab["B4"].value)
         self.assertEqual(tab["B4"].border.left.style, "thin")
 
+    def test_signed_decimal_only_in_excel_preserves_ids_and_formula_literals(self):
+        for raw in ["−0,05", "-0,05", "—0,05", "–0,05"]:
+            page = fixture()
+            for i, t in zip([2, 3, 4, 5], ["ID", "Změna", "00123", "=1+1"]):
+                page["lines"][i]["text"] = t
+            page["lines"].append({"id": 6, "text": raw, "alternative": "-0,05", "reasons": ["Ověřit znaménko."]})
+            page["tables"][0]["cells"][1][1]["line_ids"] = [6]
+            tab = load_workbook(io.BytesIO(export_document([page], "xlsx"))).active
+            self.assertEqual((tab["A4"].data_type, tab["A4"].value), ("s", "00123"))
+            self.assertEqual((tab["B4"].data_type, tab["B4"].value), ("n", -0.05))
+            self.assertEqual((tab["A5"].data_type, tab["A5"].value), ("s", "=1+1"))
+            self.assertIn(raw, tab["B4"].comment.text)
+            self.assertIn(raw, export_document([page], "txt").decode())
+            page["lines"][-1]["alternative"] = "0,05"
+            tab = load_workbook(io.BytesIO(export_document([page], "xlsx"))).active
+            self.assertEqual((tab["B4"].data_type, tab["B4"].value), ("s", raw))
+
     def test_txt_pages_cells_and_json_audit_evidence(self):
         page = fixture()
         page["lines"][2]["text"] = "006"

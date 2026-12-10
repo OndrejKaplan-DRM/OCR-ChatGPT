@@ -2,9 +2,11 @@
 
 Lokální čtečka českých a anglických dokumentů pro kontrolu přepisu podle předlohy. Vlevo vidíte stránku, vpravo text a buňky v odpovídajících pozicích. Kliknutím na řádek zobrazíte obě nezávislá čtení, jejich délku a důvod případné kontroly.
 
+![Porovnání českého dodacího listu s výsledkem OCR](docs/pracoviste.png)
+
 ## Spuštění
 
-Pro Windows x64 rozbalte celý archiv, spusťte `Spustit.cmd` a v otevřeném prohlížeči zvolte **Otevřít**. Python i OCR modely jsou součástí přenosného balíčku. Dokumenty se zpracovávají v místním procesu. Po jeho ukončení pracovní seznam i přepisy z paměti zmizí. Export si uložte před zavřením programu. [Přenosné sestavení a ověření](docs/PORTABLE.md)
+Stáhněte [OCR Studio pro Windows x64](https://github.com/OndrejKaplan-DRM/OCR-ChatGPT/releases/download/v0.1.0/OCR-Studio-Windows-x64.zip), rozbalte celý archiv, spusťte `Spustit.cmd` a v otevřeném prohlížeči zvolte **Otevřít**. Python i OCR modely jsou součástí přenosného balíčku. Dokumenty se zpracovávají v místním procesu. Po jeho ukončení pracovní seznam i přepisy z paměti zmizí. Export si uložte před zavřením programu. [Přenosné sestavení a ověření](docs/PORTABLE.md)
 
 1. Otevřete PDF, JPG, PNG, TIFF, BMP nebo WebP. Ikona složky otevře průzkumník s náhledy, importem složky a filtrem PDF. Při prvním spuštění lze ovládání vyzkoušet na přiloženém českém dodacím listu.
 2. Stiskněte **Rozpoznat**. Tesseract přečte stránku s českými a anglickými jazykovými daty. RapidOCR provede druhé čtení s latinkovým modelem PaddleOCR přes ONNX Runtime. V nastavení lze změnit jazyk Tesseractu, vypnout druhý motor nebo automatické narovnání.
@@ -13,11 +15,13 @@ Pro Windows x64 rozbalte celý archiv, spusťte `Spustit.cmd` a v otevřeném pr
 
 ## Rozpoznání a jeho meze
 
-PDF se vykresluje přes PDFium a oba motory čtou shodné pixely. Tím lze ověřovat i soubory se zastaralou skrytou textovou vrstvou. Aplikace respektuje orientaci fotografie v EXIF. Při mírném sklonu vyzkouší narovnání a použije výsledek jen při zachování množství přečteného textu a zlepšení interního skóre. Souřadnice vrací do zobrazené předlohy. Jde o rozhodovací heuristiku, přesnost změny se ověřuje proti referenci.
+PDF se vykresluje přes PDFium a oba motory čtou shodné pixely. Tím lze ověřovat i soubory se zastaralou skrytou textovou vrstvou. Aplikace respektuje orientaci fotografie v EXIF. Při sklonu nebo natočení na bok porovná rozpoznání původní a narovnané stránky. Rozhodnutí využívá množství přečteného textu, skóre OCR a orientaci řádků. Souřadnice vrací do zobrazené předlohy. Jde o rozhodovací heuristiku, přesnost změny se ověřuje proti referenci.
 
 Jednoduché uzavřené mřížky mají skutečné řádky, sloupce a prázdné buňky. Členění sloupců a spojení řádků do odstavců je geometrické. Tabulky bez linek, sloučené buňky, perspektiva fotky, ozdobné písmo, razítka a podpisy vyžadují vizuální kontrolu. Zachované obrazové oblasti a jejich souřadnice pomáhají najít části bez přepisu. Vstup může mít až 64 MiB a 200 stran. Velké obrazy se zmenší pro zpracování. U složitějšího rozložení slouží dvojice zdroj/výstup ke kontrole ještě před exportem.
 
-**99,9 % je cíl pro měření na vymezeném korpusu.** Počet shod mezi čtečkami lze ověřit okamžitě. Skutečnou chybovost odhalí až porovnání s nezávislou referencí. Zvlášť měříme znaky v pořadí čtení, celá citlivá pole, správné buňky, pokrytí a chyby v řádcích označených jako shodné. [Vývojová sada a metriky](docs/MERENI.md) · [Skutečný historický tisk](docs/REALNY_VZOREK.md)
+Při kontrole znaménka se zobrazí výřez zdroje, i když obě čtení vrátí stejnou pomlčku. V XLSX mohou jednoznačně číselné buňky obsahovat čísla. Identifikátory s počátečními nulami a text začínající rovnítkem zůstanou textem. U sporného zápisu obsahuje buňka poznámku s přepisem.
+
+**99,9 % je cíl pro měření na vymezeném korpusu.** Počet shod mezi čtečkami lze ověřit okamžitě. Skutečnou chybovost odhalí až porovnání s nezávislou referencí. Zvlášť měříme znaky v pořadí čtení, celá citlivá pole, správné buňky, pokrytí a chyby v řádcích označených jako shodné. [Vývojová sada a metriky](docs/MERENI.md) · [Skutečný historický tisk](docs/REALNY_VZOREK.md) · [Nezávislá sada od Dot](docs/DOT_QA.md)
 
 ## Jádro pro jiný projekt
 

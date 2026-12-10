@@ -163,7 +163,11 @@ class Handler(BaseHTTPRequestHandler):
             file = (static / name).resolve()
             if static not in file.parents or not file.is_file():
                 raise RequestError(404, "Soubor se nenašel.")
-            return self.reply(file.read_bytes(), mimetypes.guess_type(name)[0] or "application/octet-stream")
+            # Windows file associations can label JS as text/plain, which a
+            # browser correctly refuses to execute with nosniff enabled.
+            ui_types = {".js": "text/javascript", ".css": "text/css", ".html": "text/html", ".svg": "image/svg+xml"}
+            content_type = ui_types.get(file.suffix) or mimetypes.guess_type(name)[0] or "application/octet-stream"
+            return self.reply(file.read_bytes(), content_type)
 
         if method == "GET" and path == "/api/demo":
             return self.respond(library.demo().describe())
@@ -221,7 +225,10 @@ class Handler(BaseHTTPRequestHandler):
             with doc.lock:
                 if any(page is None for page in doc.results):
                     raise RequestError(409, "Před exportem rozpoznejte všechny strany dokumentu.")
-                data = export_document(list(doc.results), fmt)
+                try:
+                    data = export_document(list(doc.results), fmt)
+                except ValueError as exc:
+                    raise RequestError(422, str(exc)) from exc
             name = Path(doc.name.replace("\\", "/")).stem + "." + fmt
             return self.reply(data, EXPORT_TYPES[fmt], disposition="attachment; filename*=UTF-8''" + quote(name, safe=""))
         raise RequestError(HTTPStatus.NOT_FOUND, "Požadovaná stránka se nenašla.")

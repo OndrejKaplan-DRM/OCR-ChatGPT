@@ -69,6 +69,16 @@ class LayoutTests(unittest.TestCase):
             if expected[0] == "IČO":
                 self.assertEqual(lines[1]["status"], "review")
 
+    def test_short_left_aligned_footnote_follows_both_columns(self):
+        primary = [record(text, (x, y, x + 120, y + 20)) for text, x, y in
+                   [("L1", 10, 50), ("P1", 270, 50), ("L2", 10, 78), ("P2", 270, 78),
+                    ("Poznámka", 10, 230)]]
+        # Use prose labels to distinguish independent columns from a numeric form.
+        for item, text in zip(primary, ["Levá", "Pravá", "Další", "Závěr", "Poznámka"]):
+            item["text"] = text
+        self.assertEqual([l["text"] for l in analyze(primary)["lines"]],
+                         ["Levá", "Další", "Pravá", "Závěr", "Poznámka"])
+
     def test_rule_is_not_table_and_signature_stays_visible(self):
         image = Image.new("L", (500, 300), 255)
         draw = ImageDraw.Draw(image)

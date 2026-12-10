@@ -1244,3 +1244,54 @@ dialog::backdrop {
     font-size: 10px;
   }
 }
+.evidence {
+  grid-template-columns: 1fr 1fr 1fr;
+}
+.evidence .crop {
+  background: #f8faf6;
+}
+.crop-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 17px;
+}
+.crop-title select {
+  border: 1px solid #c9d6cb;
+  border-radius: 4px;
+  padding: 1px 3px;
+  font-size: 10px;
+  background: white;
+  max-width: 60%;
+}
+.crop-scroll {
+  margin-top: 5px;
+  width: 100%;
+  overflow-x: auto;
+  background: white;
+  border: 1px solid #dfe8de;
+  scrollbar-width: thin;
+  line-height: 0;
+}
+.crop-scroll canvas {
+  display: block;
+  height: 35px;
+  width: auto;
+}
+.evidence mark {
+  background: #f4d395;
+  color: #4f3514;
+  border-radius: 2px;
+}
+.crop-scroll:empty {
+  display: none;
+}
+@media (max-width: 650px) {
+  .evidence {
+    grid-template-columns: 1fr 1fr;
+  }
+  .crop {
+    grid-column: span 2;
+  }
+}

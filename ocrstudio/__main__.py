@@ -49,6 +49,32 @@ def self_test():
             with ZipFile(io.BytesIO(content)) as archive:
                 if archive.testzip() is not None:
                     raise RuntimeError(f"Poškozený export {fmt}")
+    # This separate two-page fixture checks machine-readable data after reopening
+    # a real workbook. Its second page has a deliberately stale invisible PDF ID.
+    from openpyxl import load_workbook
+    mixed = list(_process(Source((ROOT / "assets/kontrola-exportu.pdf").read_bytes()), "ces+eng", True, True))
+    if len(mixed) != 2 or [line["text"] for line in mixed[0]["lines"]] != ["Batch 871"]:
+        raise RuntimeError("Smíšené PDF má chybné pořadí nebo duplicitní obsah.")
+    if any(set(pg["engines"]) != {"Tesseract", "RapidOCR"} for pg in mixed):
+        raise RuntimeError("Při kontrole smíšeného PDF chybí nezávislé čtení.")
+    if any("00200" in line["text"] for pg in mixed for line in pg["lines"]):
+        raise RuntimeError("Do přepisu pronikla zastaralá skrytá vrstva PDF.")
+    with io.BytesIO(export_document(mixed, "xlsx")) as stream:
+        workbook = load_workbook(stream)
+        try:
+            sheet = workbook.worksheets[1]
+            expected = {"A2": ("00731", "s"), "B2": (-0.05, "n"), "C4": ("=1+1", "s")}
+            if any((sheet[addr].value, sheet[addr].data_type) != value for addr, value in expected.items()):
+                raise RuntimeError("Typ, hodnota nebo poloha kontrolní buňky po otevření XLSX nesouhlasí.")
+            if sheet["C3"].value is not None:
+                raise RuntimeError("Prázdná buňka nezůstala prázdná.")
+            cell = mixed[1]["tables"][0]["cells"][1][1]
+            raw_line = next(l for l in mixed[1]["lines"] if l["id"] in cell["line_ids"])
+            if raw_line["text"] != "−0,05" and not (raw_line["status"] == "review" and sheet["B2"].comment):
+                raise RuntimeError("OCR propustilo zaměněné znaménko bez upozornění.")
+        finally:
+            workbook.close()
+    print("OK mixed PDF: 2 pages, stale ID excluded, XLSX reopened: A2 text ID, B2 numeric -0.05, C3 blank, C4 literal.")
     for asset in ("index.html", "app.js", "style.css"):
         if not (ROOT / "static" / asset).is_file():
             raise RuntimeError(f"Chybí rozhraní {asset}")

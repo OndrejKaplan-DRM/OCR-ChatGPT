@@ -20,3 +20,19 @@ class ContextTests(unittest.TestCase):
                 line = self.checked(text)
                 self.assertEqual(line["status"], "review")
                 self.assertTrue(line["context_checks"])
+
+    def test_equal_dash_readings_still_send_the_exact_value_to_review(self):
+        for text in ("Změna: —0,05 µmol/l", "–0,05", "-0,05"):
+            line = self.checked(text)
+            self.assertEqual(line["status"], "review")
+            self.assertIn("0,05", line["reasons"][0])
+            self.assertIn("znaménko", line["reasons"][0])
+        for text in ("−0,05", "AB-1234", "4080-19"):
+            self.assertEqual(self.checked(text)["status"], "agree")
+
+    def test_ico_across_separate_regions_marks_value(self):
+        label = dict(text="IČO:", box=[15, 20, 75, 43], reasons=[], status="agree")
+        value = dict(text="27074359", box=[210, 21, 310, 44], reasons=[], status="agree")
+        check_context([value, label])
+        self.assertEqual(label["status"], "agree")
+        self.assertEqual(value["status"], "review")

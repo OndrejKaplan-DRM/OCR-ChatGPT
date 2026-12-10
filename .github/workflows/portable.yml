@@ -3,6 +3,7 @@ name: Portable OCR Studio
 on:
   push:
     branches: [main]
+    tags: ['v*']
   workflow_dispatch:
 
 permissions:
@@ -31,6 +32,10 @@ jobs:
           architecture: x64
       - name: Install runtime and freezer
         run: python -m pip install . pyinstaller==6.22.3
+      - name: Verify regressions
+        run: |
+          python scripts/fetch_models.py
+          python -m unittest discover -s tests -v
       - name: Build, relocate and exercise both OCR engines
         run: python scripts/build_portable.py
       - name: Upload tested archive
@@ -47,3 +52,39 @@ jobs:
           archive: false
           if-no-files-found: error
           retention-days: 30
+
+  release:
+    name: Publish tested prerelease
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: portable
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Download this run's portable archives and checksums
+        uses: actions/download-artifact@v8
+        with:
+          pattern: OCR-Studio-*
+          path: release
+          skip-decompress: true
+          merge-multiple: true
+      - name: Verify archives and publish the tagged build
+        working-directory: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          windows=OCR-Studio-Windows-x64.zip
+          linux=OCR-Studio-Linux-x64.tar.gz
+          sha256sum --check --strict "$windows.sha256" "$linux.sha256"
+
+          docs="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs"
+          cat > "$RUNNER_TEMP/ocr-release-notes.md" <<EOF
+          Přenosné OCR Studio pro Windows a Linux x64. Rozbalte celý archiv pro svůj systém. Obě sestavení prošla zkouškou českého dokumentu po rozbalení do nové složky.
+
+          Přesnost 99,9 % zůstává cílem. Při kontrole částek, identifikátorů a přiřazení buněk porovnejte výstup s předlohou. [Naměřená přesnost]($docs/MERENI.md) · [Ověření na skutečných dokumentech]($docs/REALNY_VZOREK.md) · [Spuštění a kontrolní součet]($docs/PORTABLE.md)
+          EOF
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --prerelease --title "OCR Studio $GITHUB_REF_NAME" \
+            --notes-file "$RUNNER_TEMP/ocr-release-notes.md" \
+            "$windows" "$windows.sha256" "$linux" "$linux.sha256"

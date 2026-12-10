@@ -3,11 +3,9 @@
 from __future__ import annotations
 
 import math
-import re
 import unicodedata
 from bisect import bisect_left, bisect_right
 from collections import Counter, defaultdict
-from datetime import date
 from difflib import SequenceMatcher
 from statistics import median
 
@@ -323,6 +321,14 @@ def _ordered(items, line_height, depth=0):
     visual = sorted(items, key=lambda i: (i["box"][1], i["box"][0]))
     if len(items) < 2 or depth > 30:
         return visual
+    # A band separated from the body by several line heights (footer, caption)
+    # is read after the complete body, even when both share a left tab stop.
+    horizontal = _separators(items, 1)
+    if horizontal and horizontal[0][0] >= 3 * line_height:
+        cut = horizontal[0][1]
+        top = [i for i in items if i["box"][3] <= cut]
+        bottom = [i for i in items if i["box"][1] >= cut]
+        return _ordered(top, line_height, depth + 1) + _ordered(bottom, line_height, depth + 1)
     for gap, cut in _separators(items, 0):
         if gap < 1.3 * line_height:
             break
@@ -361,59 +367,6 @@ def _continues(previous, current, height):
     return (b[1] >= a[1] + .55 * height and b[1] - a[3] <= .9 * height
             and abs(b[0] - a[0]) <= 1.25 * height
             and max(_height(a), _height(b)) <= min(_height(a), _height(b)) * 1.55)
-
-
-def _field_issue(label, value):
-    """Only apply structural checks when a Czech form explicitly labels the field."""
-    if label.casefold() == "ičo":
-        if not re.fullmatch(r"[0-9]{8}", value):
-            return "Pole IČO nemá osm číslic."
-        check = (11 - sum(int(n) * w for n, w in zip(value[:7], range(8, 1, -1))) % 11) % 10
-        if check != int(value[-1]):
-            return "Kontrolní číslice IČO nevychází."
-    if label.casefold() == "iban":
-        number = "".join(value.upper().split())
-        if not re.fullmatch(r"[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}", number):
-            return "Formát čísla IBAN je neplatný."
-        if number[:2] in {"CZ", "SK"} and len(number) != 24:
-            return "Délka českého nebo slovenského čísla IBAN nesouhlasí."
-        rotated = number[4:] + number[:4]
-        decimal = "".join(c if c.isdigit() else str(ord(c) - ord("A") + 10) for c in rotated)
-        if int(decimal) % 97 != 1:
-            return "Kontrolní součet IBAN nevychází."
-    if label.casefold().startswith("datum"):
-        match = re.fullmatch(r"([0-9]{1,2})\.\s*([0-9]{1,2})\.\s*([0-9]{4})", value)
-        if match:
-            day, month, year = map(int, match.groups())
-            try:
-                date(year, month, day)
-            except ValueError:
-                return "Datum v tomto kalendáři neexistuje."
-    return None
-
-
-_FIELD = re.compile(r"(IČO|IBAN|Datum(?: vystavení| splatnosti| narození)?)\b\s*:?\s*(.*)", re.I)
-
-
-def _check_fields(lines):
-    for i, line in enumerate(lines):
-        match = _FIELD.fullmatch(line["text"])
-        if not match:
-            continue
-        label, value = match.groups()
-        target = line
-        if not value:
-            if i + 1 == len(lines):
-                continue
-            target = lines[i + 1]
-            a, b = line["box"], target["box"]
-            if b[0] < a[2] or _overlap(a[1], a[3], b[1], b[3]) < .4 * min(_height(a), _height(b)):
-                continue
-            value = target["text"]
-        issue = _field_issue(label, value)
-        if issue:
-            target["reasons"].append(issue)
-            target["status"] = "review"
 
 
 def _remaining_regions(image, lines, tables):
@@ -458,7 +411,7 @@ def _remaining_regions(image, lines, tables):
     return regions
 
 
-def analyze_page(image, recognition):
+def _analyze_frame(image, recognition):
     """Build comparison lines, row-major table cells and reading-order blocks."""
     tables, issues = _grid_tables(image)
     primary = _observations(recognition["primary"], tables)
@@ -504,13 +457,42 @@ def analyze_page(image, recognition):
                 blocks.append({"type": "paragraph", "text": line["text"], "box": line["box"],
                                "line_ids": [register(line)]})
 
-    _check_fields(ordered_lines)
     regions = _remaining_regions(image, lines, tables)
     if regions:
         issues.append("Zdroj obsahuje obrazové oblasti bez přepisu. Mohou obsahovat text, podpis nebo razítko.")
-    check_context(lines)
+    check_context(ordered_lines)
     suspicious = Counter(l["status"] for l in lines)
     return {"width": image.width, "height": image.height, "engines": recognition["engines"],
             "warnings": list(dict.fromkeys([*recognition.get("warnings", []), *issues])),
             "rotation": recognition.get("rotation", 0), "lines": ordered_lines, "tables": tables,
             "blocks": blocks, "regions": regions, "status_counts": dict(suspicious)}
+
+def analyze_page(image, recognition):
+    """Analyze the upright page and register its geometry to the source pixels."""
+    angle = recognition.get("rotation", 0)
+    if not angle:
+        return _analyze_frame(image, recognition)
+    # Older serialized readings may contain only original-coordinate boxes.
+    records = [*recognition["primary"], *recognition["secondary"]]
+    if not any(record.get("layout_box") for record in records):
+        return _analyze_frame(image, recognition)
+    from .recognition import _rotate, _source_boxes
+
+    def upright(record):
+        result = {**record, "box": record["layout_box"]}
+        if "words" in record:
+            result["words"] = [upright(w) for w in record["words"]]
+        return result
+
+    frame, inverse = _rotate(image, angle)
+    reading = {**recognition, "primary": [upright(r) for r in recognition["primary"]],
+               "secondary": [upright(r) for r in recognition["secondary"]]}
+    page = _analyze_frame(frame, reading)
+    geometry = [*page["lines"], *page["regions"], *page["blocks"], *page["tables"]]
+    for table in page["tables"]:
+        for row in table["cells"]:
+            geometry.extend(row)
+    _source_boxes(geometry, inverse, image.size)
+    page.update(width=image.width, height=image.height, layout_width=frame.width,
+                layout_height=frame.height)
+    return page

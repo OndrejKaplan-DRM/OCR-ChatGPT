@@ -120,7 +120,7 @@ def _recognize_rapid(image: Image.Image) -> list[dict]:
 
 
 def _estimate_rotation(image: Image.Image) -> float:
-    """Find a small correction that concentrates ink into horizontal text bands."""
+    """Find a text baseline near horizontal or vertical, ignoring scanner margins."""
     import cv2
 
     preview = ImageOps.grayscale(image)
@@ -128,6 +128,15 @@ def _estimate_rotation(image: Image.Image) -> float:
     mask = cv2.threshold(np.asarray(preview), 0, 1, cv2.THRESH_BINARY_INV | cv2.THRESH_OTSU)[1]
     if mask.mean() > 0.5:
         mask = 1 - mask
+    # A rotated scan can contain a large, flat gray wedge. Otsu may include
+    # it as ink; its straight outer edge would then dominate the projection.
+    if mask.mean() > 0.12:
+        count, labels, stats, _ = cv2.connectedComponentsWithStats(mask)
+        for label in range(1, count):
+            x0, y0, w, h, area = stats[label]
+            at_edge = x0 == 0 or y0 == 0 or x0 + w == mask.shape[1] or y0 + h == mask.shape[0]
+            if at_edge and area > 0.02 * mask.size:
+                mask[labels == label] = 0
     y, x = np.nonzero(mask)
     if len(x) < 70 or len(x) > mask.size * 0.38:
         return 0.0
@@ -140,8 +149,8 @@ def _estimate_rotation(image: Image.Image) -> float:
         profile = np.bincount(bins - bins.min()).astype(float)
         return float(profile @ profile)
 
-    coarse = max(range(-7, 8), key=score)
-    fine = np.arange(max(-7, coarse - 1), min(7, coarse + 1) + 0.01, 0.2)
+    coarse = max([*range(-12, 13), *range(78, 103)], key=score)
+    fine = np.arange(coarse - 1, coarse + 1.01, 0.2)
     best = round(float(max(fine, key=score)), 1)
     if abs(best) < 0.4 or score(best) < score(0.0) * 1.07:
         return 0.0
@@ -152,6 +161,16 @@ def _rotate(image: Image.Image, angle: float):
     import cv2
 
     w, h = image.size
+    # Transpose orthogonal pages without interpolation. Matrices map pixel
+    # boundaries (including right/bottom endpoints) back into source space.
+    orthogonal = {
+        90: (Image.Transpose.ROTATE_90, [[0, -1, w], [1, 0, 0]]),
+        -90: (Image.Transpose.ROTATE_270, [[0, 1, 0], [-1, 0, h]]),
+        180: (Image.Transpose.ROTATE_180, [[-1, 0, w], [0, -1, h]]),
+    }
+    if angle in orthogonal:
+        op, inverse = orthogonal[angle]
+        return image.transpose(op), np.array(inverse, dtype=float)
     matrix = cv2.getRotationMatrix2D((w / 2, h / 2), angle, 1.0)
     cosine, sine = abs(matrix[0, 0]), abs(matrix[0, 1])
     width, height = math.ceil(w * cosine + h * sine), math.ceil(w * sine + h * cosine)
@@ -167,6 +186,7 @@ def _source_boxes(records: list[dict], inverse: np.ndarray, size: tuple[int, int
         corners = np.array([[x0, y0, 1], [x1, y0, 1], [x1, y1, 1], [x0, y1, 1]]) @ inverse.T
         low = np.clip(np.floor(corners.min(axis=0)), (0, 0), size).astype(int).tolist()
         high = np.clip(np.ceil(corners.max(axis=0)), (0, 0), size).astype(int).tolist()
+        record["layout_box"] = record["box"]
         record["box"] = low + high
         if record.get("words"):
             _source_boxes(record["words"], inverse, size)
@@ -184,6 +204,40 @@ def _prefer_deskewed(original: list[dict], corrected: list[dict]) -> bool:
     # Confidence is an engine heuristic. Require retained text coverage, and a
     # measurable improvement. Preserve the source reading in a tie.
     return after >= before and after > 0 and new_score >= base_score + 0.005
+
+
+def _rectify(source, path, languages, original):
+    estimate = _estimate_rotation(source)
+    count, confidence = _reading_quality(original)
+    if estimate > 45:
+        # The projection finds an axis; Tesseract selects its direction.
+        candidates = [estimate, estimate - 180]
+    elif estimate:
+        candidates = [estimate]
+    elif count >= 8 and confidence < 0.70:
+        candidates = [180]
+    else:
+        return source, None, original, 0.0
+
+    tall_chars = sum(len(line["text"].replace(" ", "")) for line in original
+                     if line["box"][3] - line["box"][1] > 1.5 * (line["box"][2] - line["box"][0]))
+    sideways = estimate > 45 and count and tall_chars > 0.65 * count
+    best, best_score = (source, None, original, 0.0), -1.0
+    for angle in candidates:
+        frame, inverse = _rotate(source, angle)
+        reading = _recognize_tesseract(frame, path, languages)
+        after, score = _reading_quality(reading)
+        # Some engines already read sideways text. A quality tie is usable if
+        # the source lines stand upright on their ends and character count holds.
+        near_tie = sideways and after >= count and score >= max(0.75, confidence - 0.01)
+        # Upside-down glyphs can split into extra noise. A strong recovery may
+        # discard a few garbage characters; retain at least 90% of the reading.
+        recovery = abs(angle) > 45 and after >= 0.90 * count and score >= max(0.80, confidence + 0.12)
+        accepted = _prefer_deskewed(original, reading) or near_tie or recovery
+        LOG.info("deskew angle=%.1f accepted=%s", angle, bool(accepted))
+        if accepted and score > best_score:
+            best, best_score = (frame, inverse, reading, angle), score
+    return best
 
 
 def recognize_image(image: Image.Image, languages: str = "ces+eng", deskew: bool = True,
@@ -213,14 +267,7 @@ def recognize_image(image: Image.Image, languages: str = "ces+eng", deskew: bool
 
     if deskew and engines:
         try:
-            candidate_angle = _estimate_rotation(source)
-            if candidate_angle:
-                candidate, transform = _rotate(source, candidate_angle)
-                corrected = _recognize_tesseract(candidate, path, available)
-                accepted = _prefer_deskewed(primary, corrected)
-                LOG.info("deskew angle=%.1f accepted=%s", candidate_angle, accepted)
-                if accepted:
-                    frame, inverse, primary, angle = candidate, transform, corrected, candidate_angle
+            frame, inverse, primary, angle = _rectify(source, path, available, primary)
         except Exception as exc:
             warnings.append(f"Narovnání nebylo možné ověřit ({type(exc).__name__}). Použit původní snímek.")
 
