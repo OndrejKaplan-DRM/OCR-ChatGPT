@@ -67,6 +67,7 @@ python -m ocrstudio --self-test
 python -m ocrstudio --desktop-test
 python -m ocrstudio.benchmark --require-dual --output vlastni-mereni.json
 python -m ocrstudio.benchmark --require-dual --corpus benchmarks/external/corpus.json
+python scripts/check_table_rotations.py
 ```
 
 `ocrstudio/` obsahuje zpracování vstupu, OCR, analýzu rozložení, kontextové kontroly, exporty a spouštěč. Rozhraní je v `ocrstudio/static/`. Paměť obsahuje plán dalších etap, ověřené slepé uličky a poznatky z PDF-boy a PicsVieweru. [Paměť projektu](docs/PAMET.md) · [Rešerše](docs/RESERSE.md) · [Vývojový deník](.std/digest.md)

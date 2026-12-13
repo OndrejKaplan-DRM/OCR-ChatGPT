@@ -48,6 +48,19 @@ LibreOfficeDev 26.8 na Linuxu otevřel oba nové exporty. Zdrojová tabulka má 
 
 Po opravě se v PDF z Calcu zobrazily všechny tři sloupce pohromadě na jedné straně. List o 85 řádcích se rozdělil svisle na tři strany. Kontrola ověřila poslední dvojici 00085 a 585 i to, že částka ze sloučené buňky je ve výstupu jednou. U velmi širokých tabulek může být tisk drobný. V Microsoft Office jsem tisk neověřovala.
 
+## Doplňková kontrola po označení verze
+
+[Test dvou tabulek při otáčení PDF](../scripts/check_table_rotations.py) používá jedno vygenerované české PDF, dvě tabulky po 6 × 4 buňkách a čtyři hodnoty rotace stránky. Ve stejném prostředí 13. prosince 2026 zůstaly po uložení a otevření projektu obě mřížky zachované. Kód `00068` byl ve všech čtyřech případech správně v nabídce čtení buňky A5 druhé tabulky i jako text v A14 exportovaného listu.
+
+| Otočení PDF | Přesné buňky | Chyby bez upozornění |
+|---|---:|---:|
+| 0° | 46/48 | 0 |
+| 90° | 47/48 | 0 |
+| 180° | 46/48 | 0 |
+| 270° | 47/48 | 0 |
+
+Ve všech chybných buňkách se kód formátu papíru A1 změnil na Al. Každý byl označen k ověření. Tato zkouška měří stabilitu jediné předlohy při otáčení. Výsledky nelze vydávat za čtyři nezávislé dokumenty. Test se vrátí s chybou při více než dvou odchylkách v orientaci, neoznačené chybě, ztrátě tabulky nebo poškození kontrolního kódu. Hranice vychází z tohoto měření a slouží ke sledování zhoršení.
+
 ### Opakování kontrol
 
 ```sh
@@ -57,6 +70,7 @@ python -m ocrstudio --desktop-test
 python -m ocrstudio.benchmark --require-dual --output vlastni-mereni.json
 python -m ocrstudio.benchmark --require-dual --corpus benchmarks/external/corpus.json
 python scripts/check_local_skew.py
+python scripts/check_table_rotations.py
 python scripts/qa_dot.py OCR-ChatGPT_QA.zip --report dot-report.json --predictions dot-predictions.json
 ```
 
