@@ -8,3 +8,4 @@
 - Komprese při rasterizaci PDF dokáže kolem čáry přidat kratší souběžné fragmenty. Slučujeme jen ty, které už kompletní čára pokrývá. Tento rozdíl mezi PNG a JPEG v PDF ověřuje přenosný test po rozbalení.
 - Přesun rámečků mezi zdrojem a narovnaným obrazem je rekurzivní až ke znakům. Ověřit i otočení o 90° na obě strany, jinak může celé slovo sedět a jednotlivé znaky ukazovat jinam.
 - Nahrazení výskytu nedokládá schválení celého řádku. Při hromadné opravě zachovat původní čtení a možnost ruční kontroly dalších znaků. V PDF testovat skutečné vykreslení anotace na již otočené a oříznuté stránce.
+- Při lokálním náklonu může Tesseract rozdělit jediný řádek na překrývající se zlomky. Při shodném druhém a narovnaném čtení zkontrolovat také počet výsledných řádků a zachovat původní důkazy. [Reprodukce](../scripts/check_local_skew.py)

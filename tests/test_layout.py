@@ -37,6 +37,18 @@ class LayoutTests(unittest.TestCase):
                        [record("A B", (0, 0, 100, 20))])
         self.assertEqual([l["status"] for l in page["lines"]], ["review", "review"])
 
+    def test_sloped_fragment_retry_neither_duplicates_text_nor_joins_distinct_cells(self):
+        retry = dict(text="Dvě slova 123", confidence=.96, angle=-4.5)
+        peer = record(retry["text"], (30, 8, 460, 71), local_read=retry)
+        parts = [record("Dvě slov", (30, 19, 375, 66)), record("va 123", (160, 9, 455, 44))]
+        merged, = analyze(parts, [peer])["lines"]
+        self.assertEqual((merged["text"], merged["status"]), (retry["text"], "review"))
+        self.assertEqual(merged["fragments"], parts)
+        cells = [record("Dvě slova", (30, 19, 230, 66)), record("123", (245, 9, 455, 44))]
+        self.assertEqual(len(analyze(cells, [peer])["lines"]), 2)
+        retry["text"] = "Jiný text"
+        self.assertEqual(len(analyze(parts, [peer])["lines"]), 2)
+
     def test_multiple_peer_fragments_and_foreign_control(self):
         same = analyze([record("kůň 15")],
                        [record("15", (80, 12, 102, 26)), record("kůň", (14, 12, 70, 26))])

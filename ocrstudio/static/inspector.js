@@ -149,7 +149,7 @@ function renderInspector() {
     '</button></div></header><div class="evidence">' +
     cropPanel(l) +
     evidence(
-      r.engines?.[l.source === "secondary" ? 1 : 0] || "Výstup OCR",
+      l.fragments ? "Tesseract po narovnání" : r.engines?.[l.source === "secondary" ? 1 : 0] || "Výstup OCR",
       (l.original || l).char_count,
       (l.original || l).text,
       l.differences,
@@ -163,6 +163,7 @@ function renderInspector() {
     ) +
     "</div>" +
     editBar(l) +
+    (l.fragments ? '<p class="reasons">Původní části · ' + l.fragments.map(part=>esc(part.text)).join(" / ") + "</p>" : "") +
     (l.reasons?.length ? '<p class="reasons">' + esc(l.reasons.join(" · ")) + "</p>" : "") +
     "</section>";
   drawCrop();

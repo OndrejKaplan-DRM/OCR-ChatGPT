@@ -30,6 +30,13 @@ jobs:
         with:
           python-version: '3.12'
           architecture: x64
+      - name: Install Ubuntu desktop runtime for Qt WebEngine
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libegl1 libgl1 libnss3 libgbm1 \
+            libxkbcommon-x11-0 libxcb-cursor0 libxcb-keysyms1 libxcb-icccm4 libxcb-shape0 \
+            libpulse0 libasound2t64 libxcomposite1 libxdamage1 libxrandr2 libxtst6
       - name: Install runtime and freezer
         run: python -m pip install ".[desktop]" pyinstaller==6.22.3
       - name: Verify regressions

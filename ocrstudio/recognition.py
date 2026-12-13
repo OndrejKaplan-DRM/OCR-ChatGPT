@@ -202,10 +202,9 @@ def _source_boxes(records: list[dict], inverse: np.ndarray, size: tuple[int, int
         high = np.clip(np.ceil(corners.max(axis=0)), (0, 0), size).astype(int).tolist()
         record["layout_box"] = record["box"]
         record["box"] = low + high
-        if record.get("words"):
-            _source_boxes(record["words"], inverse, size)
-        if record.get("symbols"):
-            _source_boxes(record["symbols"], inverse, size)
+        for key in ("words", "symbols", "fragments"):
+            if record.get(key):
+                _source_boxes(record[key], inverse, size)
 
 
 def _reading_quality(lines: list[dict]) -> tuple[int, float]:

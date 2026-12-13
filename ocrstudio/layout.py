@@ -261,9 +261,34 @@ def _make_line(observation, peers, engine_count, ambiguous=False, secondary_only
             "differences": differences, "source": "secondary" if secondary_only else "primary"}
 
 
+def _sloped_fragments(parts, peer):
+    """Only combine overlapping fragments independently reread as one tilted line."""
+    retry = peer.get("local_read", {})
+    if (len(parts) != 2 or not retry.get("angle") or retry.get("confidence", 0) < .85
+            or (peer.get("confidence") or 0) < .85 or retry["text"] != peer["text"]):
+        return None
+    a, b = [p["box"] for p in parts]
+    if _overlap(a[0], a[2], b[0], b[2]) < .5 * min(a[2]-a[0], b[2]-b[0]):
+        return None  # Adjacent columns or cells.
+    if _overlap(a[1], a[3], b[1], b[3]) < .45 * min(_height(a), _height(b)):
+        return None  # Vertically distinct rows.
+    if max(len(peer["text"]), *(len(p["text"]) for p in parts)) > 1500:
+        return None
+    if max(SequenceMatcher(None, peer["text"].casefold(), p["text"].casefold()).ratio()
+           for p in parts) < .62:
+        return None
+    observation = dict(text=retry["text"], confidence=retry["confidence"], box=peer["box"])
+    line = _make_line(observation, [peer], 2)
+    line["status"] = "review"
+    line["reasons"].append("Místní narovnání spojilo překrývající se části. Ověřte úplnost řádku.")
+    line["fragments"] = parts
+    return line
+
+
 def _reconcile(primary, secondary, engine_count):
     matches = defaultdict(list)
     ambiguous, unpaired = set(), []
+    split = []
     # Spatial bins avoid comparing every receipt line to every other line.
     bins = defaultdict(list)
     size = max(8, round(median([_height(p["box"]) for p in primary] or [16])))
@@ -284,10 +309,18 @@ def _reconcile(primary, secondary, engine_count):
         relevant = [i for value, i in scores if value >= .4 * scores[0][0]]
         if len(relevant) > 1:
             ambiguous.update(relevant)
+            split.append((relevant, s))
         for i in relevant:
             matches[i].append(s)
-    lines = [_make_line(p, matches[i], engine_count, i in ambiguous)
-             for i, p in enumerate(primary)]
+    merged, consumed = {}, set()
+    for indices, peer in split:
+        if all(len(matches[i]) == 1 for i in indices):
+            line = _sloped_fragments([primary[i] for i in indices], peer)
+            if line:
+                merged[indices[0]] = line
+                consumed.update(indices[1:])
+    lines = [merged.get(i) or _make_line(p, matches[i], engine_count, i in ambiguous)
+             for i, p in enumerate(primary) if i not in consumed]
     lines.extend(_make_line(s, [], engine_count, secondary_only=True) for s in unpaired)
     return lines
 

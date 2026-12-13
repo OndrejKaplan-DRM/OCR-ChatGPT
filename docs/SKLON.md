@@ -29,3 +29,9 @@ python -m unittest discover -s tests -p test_recognition.py -v
 ```
 
 Dřívější šestistránková syntetická sada i oddělený výřez historické knihy daly shodné měřicí JSON jako před touto opravou. [Výsledky obou sad](MERENI.md)
+
+## Různý sklon na jedné stránce ve verzi 0.2.0
+
+Dne 13. prosince 2026 jsme na Linuxu spustili `python scripts/check_local_skew.py` s češtinou a angličtinou, Tesserocr 2.13.0 a RapidOCR 1.4.4. Zkušební stránka má dva opačné sklony, třetí řádek se na pravé straně zakřiví a poslední zůstane rovný. Celá stránka si správně zachovala úhel 0°. RapidOCR změřil u prvních dvou oblastí −3,9° a +3,5°. U třetího řádku rozpoznal Tesseract původně „slová“, po lokálním narovnání „slova“. Návrh čeká na potvrzení.
+
+První řádek se při pokusu rozpadl na dvě překrývající se části. Nyní se spojí jen při výrazném překryvu v obou osách, textové podobnosti, shodném čtení celé šikmé oblasti dvěma motory po narovnání a jednoznačném přiřazení. Výstup zůstává ke kontrole a ukazuje oba původní fragmenty. Sousední buňky bez překryvu zůstávají oddělené. Výsledek na tomto vstupu je 4/4 správně vymezených řádků, 3/4 přesných výchozích přepisů a 4/4 přesných návrhů.

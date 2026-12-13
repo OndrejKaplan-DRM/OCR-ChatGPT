@@ -27,9 +27,10 @@ Pro automatickou kontrolu jsme použili Linux x64, CPython 3.12.14, Tesserocr 2.
 
 | Kontrola | Výsledek |
 |---|---|
-| [Automatické testy](../tests/) | 56 prošlo. Zahrnují polohy znaků po otočení, dvě lokální strmosti, změnu sklonu konce řádku, neplatné revize a výřez otočeného PDF ve čtyřech polohách. |
+| [Automatické testy](../tests/) | 57 prošlo. Zahrnují polohy znaků po otočení, dvě lokální strmosti, změnu sklonu konce řádku, neplatné revize a výřez otočeného PDF ve čtyřech polohách. |
 | [Ovládání v Chromiu](../scripts/check_ui.py) | Oprava a návrat, kontextové menu, dvojklik, změna tří výskytů na dvou stranách, načtení DOCX/XLSX, sestavení pěti stran PDF a kontrola vydaných souborů přes nezávislé načtení. Dále skutečné OCR s časovou osou a ověřením rámečků. |
 | [Přenosné sestavení](PORTABLE.md) | Po rozbalení do nové složky se ověřují oba motory, import a export Office, složené PDF a uložení DOCX z Qt WebEngine. Test běží mimo obrazovku. Ruční zkouška na cílovém počítači, vysoké DPI, ovládání dotykem a kontrola v instalovaném MS Office zbývají. |
+| [Protichůdné sklony a zakřivený okraj](../scripts/check_local_skew.py) | Při prvním pokusu se 4 řádky rozpadly na 5. Po opravě odpovídají 4 řádky ve správném pořadí, 3/4 přesné výchozí texty a 4/4 přesné návrhy. Jde o jediný syntetický pokus, reálné fotografie mohou dopadnout jinak. |
 | [Šest vývojových scénářů](MERENI.md) | Stejně jako dříve 7 změn na 660 znaků, chybovost 1,06 %. Shoduje se 40/44 řádků, 9/12 důležitých polí a 12/12 buněk. |
 | [Nezávislá sada od Dot](DOT_QA.md) | 9/11 případů splnilo pevné podmínky. Obě tabulky nyní mají 4 × 3 buňky, 11/12 přesných surových hodnot v každé a správnou číselnou interpretaci v XLSX. Záměna mínusu zůstává viditelná a vyžaduje kontrolu. |
 | [Historický tisk](REALNY_VZOREK.md) | 9 změn na 36 znaků, chybovost 25 %. Oba motory vynechaly stejnou tečku. |
@@ -44,6 +45,7 @@ Závislosti a modely připravte podle [README](../README.md). Příkaz pro soukr
 python -m unittest discover -s tests -v
 python -m ocrstudio --self-test
 python -m ocrstudio --desktop-test
+python scripts/check_local_skew.py
 python -m ocrstudio.benchmark --require-dual --output vyvoj.json
 python -m ocrstudio.benchmark --require-dual --corpus benchmarks/external/corpus.json --output tisk.json
 ```

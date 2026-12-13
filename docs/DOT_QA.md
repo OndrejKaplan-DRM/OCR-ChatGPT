@@ -58,3 +58,7 @@ python -I cesta/k/ocr-qa/evaluate.py dot-predictions.json
 ```
 
 Hodnotitel vrátil kód **1**. Shodně s naším skriptem nesplnily tvrdou bránu případy **06 a 07**. U 06 vadil jediný znak v tabulce, u 07 navíc chyběla dvě kritická pole svázaná s buňkami. Mikro CER byla **5,314 %** (33/621) a makro CER **6,173 %** bez nastavení `--max-cer`. Devět případů prošlo předepsanými tvrdými branami. Typy buněk, vzorce v XML, odstranění staré vrstvy, rozdělení přepisu mezi dvě stránky a konkrétní upozornění na znaménko ověřuje náš rozšířený skript. Úspěch brány jednotlivého případu stále připouští chyby v nekritickém textu.
+
+### Kontrola jedné ruční opravy ve verzi 0.2.0
+
+V obou případech 06 a 07 jsme ještě přes rozhraní vybrali nabídnuté matematické mínus a ručně potvrdili přepis B2. Po znovuotevření souborů zůstal v DOCX znak U+2212, v samostatném XLSX byla zelená číselná buňka s hodnotou −0,05 a v JSON zůstalo původní U+2014 vedle schváleného textu. Tento krok je oddělený od měření surového OCR.
