@@ -215,6 +215,17 @@ class StructureChecks(unittest.TestCase):
         self.assertIn("B33:B36", again.active.merged_cells)
         self.assertEqual([c.value for c in again.active[85]], ["00085", "12345", 85.25])
 
+    def test_print_keeps_columns_together_and_preserves_vertical_pagination(self):
+        for n in (3, 8):
+            source = Workbook()
+            source.active.append([f"Pole {i}" for i in range(n)])
+            source.active.append([str(i) for i in range(n)])
+            pages = Source(binary(source)).native
+            sheet = load_workbook(BytesIO(export_document(pages, "xlsx"))).active
+            self.assertTrue(sheet.sheet_properties.pageSetUpPr.fitToPage)
+            self.assertEqual((sheet.page_setup.fitToWidth, sheet.page_setup.fitToHeight), (1, 0))
+            self.assertEqual(sheet.page_setup.orientation == "landscape", n > 6)
+
     def test_long_id_in_word_paragraph_is_not_split_by_fake_spaces(self):
         doc = Document()
         text = "Kód\t" + "1023456789"*22 + "\nCelkem"

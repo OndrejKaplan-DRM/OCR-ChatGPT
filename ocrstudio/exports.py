@@ -220,6 +220,12 @@ def _excel(pages, stream):
         if not name or previous_name != name or not page.get("sheet_offset"):
             sheet = book.active if i == 0 else book.create_sheet()
             sheet.title = name or f"Strana {i + 1}"
+            # Keep each row together in Excel and Calc print previews. A long
+            # sheet may span multiple pages vertically without shrinking to one.
+            sheet.sheet_properties.pageSetUpPr.fitToPage = True
+            sheet.page_setup.paperSize = sheet.PAPERSIZE_A4
+            sheet.page_setup.fitToWidth = 1
+            sheet.page_setup.fitToHeight = 0
             widths = {}
             headers = {}
         previous_name = name
@@ -267,6 +273,8 @@ def _excel(pages, stream):
             at += 1
         for col, width in widths.items():
             sheet.column_dimensions[get_column_letter(col)].width = width
+        if len(widths) > 6:
+            sheet.page_setup.orientation = sheet.ORIENTATION_LANDSCAPE
     book.save(stream)
 
 

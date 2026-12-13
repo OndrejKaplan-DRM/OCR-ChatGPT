@@ -38,7 +38,15 @@ Linux x64, Python 3.12.14, Tesseract 5.5.4 přes tesserocr 2.13.0, RapidOCR ONNX
 
 Po výslovném převzetí návrhu mínusu ve dvou případech Dot se v uloženém DOCX objevilo `−0,05`. V XLSX bylo číslo −0,05 a v JSON zůstalo i původní čtení. Tento krok do přesnosti automatického čtení nezapočítávám. Uložení a otevření projektu zachovalo všechna data přepisu a polohy na 18 vstupech z prvních tří sad. Test sestavy s pěti stranami ověřil i pořadí, vloženou stranu, poznámku a zvýraznění.
 
+Na historickém listu jsem v rozhraní vyznačila oblast slova „by“ podle obdélníku nezávislé reference. Ani při opakovaném čtení nebyl nabídnut správný návrh. Po ručním dopsání a otevření DOCX bylo slovo na čtvrtém řádku, mezi názvem a jménem autorky.
+
 **99,9 % se nepodařilo prokázat.** Na vývojové sadě je chyba celého citlivého pole mnohem častější než chyba jednotlivého znaku. Prioritu má slepá zkouška na dosud nepoužitých fakturách, účtenkách a fotografiích. Odděleně je třeba počítat chybné hodnoty bez varování a zcela chybějící řádky.
+
+## Co odhalil tisk
+
+LibreOfficeDev 26.8 na Linuxu otevřel oba nové exporty. Zdrojová tabulka má nadpis přes tři sloupce, částku 12 000 Kč přes dva řádky, identifikátory 00107 a 00108 a dvakrát počet 2. Writer zobrazil tabulku na jedné straně. Calc původně přesunul poslední sloupec na druhou stranu, přestože kontrola obsahu jednotlivých buněk prošla. Oprava nastavuje v XLSX šířku tisku na jednu stranu A4, výšku nechává volnou a u více než šesti sloupců volí orientaci na šířku.
+
+Po opravě se v PDF z Calcu zobrazily všechny tři sloupce pohromadě na jedné straně. List o 85 řádcích se rozdělil svisle na tři strany. Kontrola ověřila poslední dvojici 00085 a 585 i to, že částka ze sloučené buňky je ve výstupu jednou. U velmi širokých tabulek může být tisk drobný. V Microsoft Office jsem tisk neověřovala.
 
 ### Opakování kontrol
 

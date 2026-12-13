@@ -1,5 +1,6 @@
 # Ověřené lekce
 
+- Samotné znovunačtení dat nepotvrdí tisk. V Calc 26.8 i jednoduchá třísloupcová tabulka bez nastavení tisku rozdělila poslední sloupec na druhou stranu. Při exportu XLSX držet sloupce pohromadě a výšku tisku neomezovat. Ověřit krátký i dlouhý list přes PDF.
 - Sloučenou buňku Wordu poznat podle totožnosti XML prvku. Stejná částka ve dvou samostatných buňkách musí zůstat dvakrát. Další kontrola vkládá sloučení přes obvyklý konec strany a porovnává adresy po otevření exportu. [Kontroly verze 0.3](../tests/test_workspace.py)
 - Uložení projektu ověřit až po dokončení zápisu Qt, včetně načtení uloženého souboru. Vyřazené stránky v předloze zůstávají. Projekt uložený bez šifrování patří do soukromé složky.
 - Text, který všechny motory vynechaly, nelze zkontrolovat ze seznamu neshod. Ověřit i výběr výřezu v předloze, ruční doplnění a vrácení změny. Vždy po změně ovládacích prvků testovat také výšku obou záhlaví. [Test rozhraní](../scripts/check_ui.py)

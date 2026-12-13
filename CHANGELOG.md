@@ -6,6 +6,7 @@
 - Nová karta Tabulky s výřezem předlohy, procházením nejistot, doplněním prázdných polí a exportem do Excelu.
 - Opakované čtení vybrané oblasti bez přepsání originálu. Do pořadí textu lze vložit vynechaný řádek.
 - Oprava opakovaných částek ve sloučených buňkách Wordu, zachování rozsahů a dlouhých listů Excelu, zalomených kódů a tabulátorů. Rozpoznání více oddělených tabulek bez linek.
+- Tisk XLSX drží sloupce jednoho řádku na stejné straně. Dlouhé tabulky se dělí na výšku.
 - [Kritická revize, zdroje a výsledky testů](docs/REVIZE-0.3.md)
 
 ## 0.2.0 · 13. prosince 2026
