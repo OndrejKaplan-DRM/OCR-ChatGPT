@@ -4,11 +4,18 @@
 
 Ondřej potřebuje otevřít fotku nebo PDF, srovnat přepis s předlohou a bezpečně převzít čísla, český text a tabulky. Při kontrole musí vidět, které místo ve zdroji odpovídá zvolenému místu ve výstupu. Text patří k místu na stránce, buňka k řádku i sloupci. Čitelnost a možnost kontroly mají přednost před napodobováním všech písem.
 
-OCR Studio 0.1.0 vzniká jako samostatný lokální nástroj. Spouštěč otevře rozhraní v prohlížeči. Jádro má rozhraní pro další Python projekty. Podle konvence PicsVieweru je první cílová distribuce složka pro Windows x64, kterou lze přenést i s připravenými modely. Data uživatele a jejich přepisy zůstávají mimo vývojový deník. Repo při převzetí nemělo první commit. Vlastní zdrojový kód nemá zvolenou otevřenou licenci.
+OCR Studio od 0.2.0 běží v samostatném okně Qt. Pro automatické testy zůstává režim `--no-browser`. [Kritická revize a postup ověření](REVIZE-0.2.md) Jádro má rozhraní pro další Python projekty. Podle konvence PicsVieweru je první cílová distribuce složka pro Windows x64, kterou lze přenést i s připravenými modely. Data uživatele a jejich přepisy zůstávají mimo vývojový deník. Repo při převzetí nemělo první commit. Vlastní zdrojový kód nemá zvolenou otevřenou licenci.
 
 ## Co ověřit při další sešně
 
 Před změnou otevři [výtah deníku](../.std/digest.md) a [ověřené lekce](../.std/lessons.md). README obsahuje adresářovou mapu, spuštění a příkazy k ověření. Před závěrem porovnej výsledky se stejnou sadou, verzí motoru, modelem, jazykem a nastavením. Do deníku zaznamenej chybu, důkaz a podmínku, při které má smysl pokus opakovat. Deník ukládá výsledky měření bez přepisů soukromých dokumentů.
+
+## Rozhodnutí pro verzi 0.2.0
+
+- Editor pracuje s revizí dokumentu. Schválení je samostatný úkon, hromadná náhrada ponechá řádky ke kontrole. V `original` je první přepis, v `suggestion` návrh. Po úpravě se musí obnovit také vazby odstavců a buněk. Opakované OCR nahradí ruční opravy až po potvrzení.
+- Na časové ose rozlišujeme hlášenou fázi a přehrávání. Rámečky znaků pocházejí z Tesseractu, RapidOCR poskytuje oblasti. Ukládají se časy zpracování v aplikaci. Při otočení převáděj souřadnice slov **i znaků** právě jednou.
+- PDF skládáme z původních stránek podle seznamu s identifikátory a úhly. Poznámky se zadávají vůči zobrazenému výřezu. Při exportu respektuj původní CropBox a Rotate. Úpravy přepisu a poznámky v PDF mají odlišné výstupy.
+- Vstup Office je zjednodušený, přesnou vizuální předlohu obstará PDF z původního programu. Do rozpoznaného textu se nepřenášejí aktivní vzorce. Důležité zůstává rozlišit geometrii a hodnotu každé buňky.
 
 ## Co je v projektu ověřené
 
@@ -37,7 +44,7 @@ U počtu znaků je důležitý způsob zarovnání řádků a zacházení s meze
 
 1. **S1, první kontrolní pracoviště.** Otevření souboru → rozpoznání → výběr nejistého řádku → ověření na zdroji → export. Zvlášť ověřit použitelnost balíčku na Windows bez vývojářského prostředí.
 2. **S2, reprodukovatelná přesnost.** Získat reprezentativní sadu nenarušenou laděním, ručně ji přepsat včetně dvojí kontroly čísel. Držet strany stejného dokumentu pohromadě při dělení na ladicí a ověřovací sady. Měřit každý typ podkladu, včetně selhání a časů. O publikačním cíli 99,9 % rozhodnout až podle této sady a intervalu nejistoty se vzorkováním po dokumentech.
-3. **Další rozšíření.** Na základě konkrétních selhání vybrat ruční opravu geometrie, tabulky bez linek, složitější členění odstavců či obrázkové oblasti. Před převzetím dalšího motoru změřit přírůstek v zachycených chybách a čas na běžném CPU. Pro Word/Excel sledovat i výsledek po znovuotevření souboru a zachování obsahu a polohy buněk.
+3. **Další rozšíření.** Na základě konkrétních selhání vybrat ruční opravu geometrie, více tabulek bez linek na jedné stránce, složitější členění odstavců či obrázkové oblasti. Před převzetím dalšího motoru změřit přírůstek v zachycených chybách a čas na běžném CPU. Pro Word/Excel sledovat i výsledek po znovuotevření souboru a zachování obsahu a polohy buněk.
 
 ## Poznatky z dalších repozitářů
 

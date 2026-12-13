@@ -1,6 +1,15 @@
 "use strict";
 
 const paths = {
+  search: '<circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/>',
+  pages:
+    '<rect x="7" y="3" width="13" height="16" rx="1.5"/><path d="M4 6v14a2 2 0 0 0 2 2h11M10 8h7M10 12h4"/>',
+  pulse: '<path d="M2 12h5l3-9 4 18 3-9h5"/>',
+  grid: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M3 14h18M10 4v16"/>',
+  trash: '<path d="M4 7h16M9 4h6M6 7l1 14h10l1-14M10 11v6M14 11v6"/>',
+  pen: '<path d="m4 16 11-13 6 5-11 13-6-5ZM7 13l6 5M3 20l2-3 3 2-1 2H3Z"/>',
+  note: '<path d="M4 3h16v13l-6 5H4zM14 21v-6h6M8 8h8M8 12h4"/>',
+  undo: '<path d="m9 4-6 6 6 6M3 10h11a6 6 0 0 1 6 6v3"/>',
   compare: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/>',
   scan: '<path d="M8 3H4a1 1 0 0 0-1 1v4m13-5h4a1 1 0 0 1 1 1v4M3 16v4a1 1 0 0 0 1 1h4m13-5v4a1 1 0 0 1-1 1h-4M2 12h20m-15-4h10"/>',
   export: '<path d="M12 15V3m-4 4 4-4 4 4M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/>',
@@ -39,9 +48,18 @@ const esc = (value) =>
   );
 const icon = (name) =>
   '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">' + (paths[name] || "") + "</svg>";
+const symbolCache = new Map();
+function iconNode(name) {
+  if (!symbolCache.has(name)) {
+    const template = document.createElement("template");
+    template.innerHTML = icon(name);
+    symbolCache.set(name, template.content.firstElementChild);
+  }
+  return symbolCache.get(name).cloneNode(true);
+}
 function icons(root = document) {
   $$("i[data-icon]", root).forEach((i) => {
-    i.innerHTML = icon(i.dataset.icon);
+    i.replaceChildren(iconNode(i.dataset.icon));
   });
 }
 const docMap = new Map();
@@ -66,8 +84,16 @@ const current = () => docMap.get(state.id);
 const result = () => current()?.results?.[state.page];
 const currentPage = () => current()?.pages?.[state.page];
 const currentLine = () => result()?.lines?.find((line) => String(line.id) === state.line);
-const labels = { agree: "Shoda", review: "Ke kontrole", single: "Jedno čtení" };
+const labels = {
+  approved: "Schváleno",
+  native: "Původní text",
+  agree: "Shoda",
+  review: "Ke kontrole",
+  single: "Jedno čtení",
+};
 const titles = {
+  scan: ["pulse", "Průběh rozpoznání"],
+  pdf: ["pages", "Sestavení a poznámky"],
   compare: ["compare", "Porovnání stránky"],
   review: ["scan", "Kontrola řádků"],
   export: ["export", "Export dokumentu"],
@@ -121,7 +147,9 @@ async function request(route, params, init) {
       /* Use HTTP status when the server returned HTML. */
     }
     throw Error(
-      typeof message === "string" && message ? message : "Požadavek selhal (HTTP " + response.status + ").",
+      typeof message === "string" && message
+        ? message
+        : "Požadavek selhal (HTTP " + response.status + ").",
     );
   }
   return response;
@@ -132,15 +160,19 @@ async function json(route, params, init) {
 function report(message = "") {
   const alert = $("#alert");
   alert.hidden = !message;
-  alert.innerHTML = message
-    ? "<i>" +
-      icon("alert") +
-      '</i><span class="message">' +
-      esc(message) +
-      '</span><button class="icon" data-action="dismiss" aria-label="Zavřít upozornění">' +
-      icon("x") +
-      "</button>"
-    : "";
+  alert.replaceChildren();
+  if (!message) return;
+  const graphic = document.createElement("i");
+  graphic.append(iconNode("alert"));
+  const text = document.createElement("span");
+  text.className = "message";
+  text.textContent = message;
+  const close = document.createElement("button");
+  close.className = "icon";
+  close.dataset.action = "dismiss";
+  close.setAttribute("aria-label", "Zavřít upozornění");
+  close.append(iconNode("x"));
+  alert.append(graphic, text, close);
 }
 function announce(message) {
   $("#live").textContent = message;
@@ -178,6 +210,9 @@ function setDoc(id) {
 }
 function setTab(tab) {
   if (!titles[tab]) return;
+  if (state.busy && tab !== state.tab) return;
+  if (tab === "export" && current()) state.format = recommendedFormat(current());
+  if (tab === "pdf" && current()?.pdf && !current().pdf.changed) current().pdf.index = state.page;
   state.tab = tab;
   render();
 }
@@ -185,599 +220,12 @@ function setBusy(label) {
   state.busy = label;
   render();
 }
-function checkedStatus(r) {
-  return Number.isFinite(r?.rotation) ? num(r.rotation) + "°" : "–";
-}
-function placeholder(sym, title, text, action = "", caption = "") {
-  return (
-    '<div class="placeholder"><i>' +
-    icon(sym) +
-    "</i><strong>" +
-    esc(title) +
-    "</strong>" +
-    (text ? "<p>" + esc(text) + "</p>" : "") +
-    (action
-      ? '<button class="button small" data-action="' +
-        action +
-        '" ' +
-        (state.busy ? "disabled" : "") +
-        ">" +
-        esc(caption) +
-        "</button>"
-      : "") +
-    "</div>"
-  );
-}
-function metaItem(s) {
-  return '<span class="meta-part">' + esc(s) + "</span>";
-}
-function renderHeader() {
-  const doc = current(),
-    page = currentPage(),
-    r = result(),
-    [name, ext] = nameParts(doc?.name);
-  $("#doc-name").textContent = doc ? name : "Pracovní plocha";
-  $("#crumb-file").textContent = doc ? doc.name : "Pracovní plocha";
-  const meta = [];
-  if (doc?.sample) meta.push('<span class="pill">Ukázkový dokument</span>');
-  if (ext) meta.push(metaItem(ext));
-  if (page) meta.push(metaItem(num(page.width) + " × " + num(page.height) + " px"));
-  if (doc) meta.push(metaItem("Strana " + (state.page + 1) + " z " + doc.pages.length));
-  $("#doc-meta").innerHTML = meta.join("");
-  const count = (r?.lines || []).filter((l) => l.status !== "agree").length;
-  $("#review-count").hidden = !count;
-  $("#review-count").textContent = count;
-  $$("[data-tab]").forEach((b) => {
-    const active = b.dataset.tab === state.tab;
-    if (active) b.setAttribute("aria-current", "page");
-    else b.removeAttribute("aria-current");
-    if (b.classList.contains("rail-action")) b.classList.toggle("active", active);
-  });
-  const button = $("#recognize");
-  button.disabled = !doc || !!state.busy;
-  button.innerHTML =
-    (state.busy ? '<i class="spin">' + icon("load") + "</i>" : icon("scan")) +
-    esc(state.busy || "Rozpoznat");
-  $$("[data-action=open]").forEach((b) => {
-    b.disabled = !!state.busy;
-  });
-  $("#surface").setAttribute("aria-label", titles[state.tab][1]);
-  $("#view-title").textContent = titles[state.tab][1];
-  $("#view-icon").innerHTML = icon(titles[state.tab][0]);
-  $("#page-status").textContent = doc ? state.page + 1 + " / " + doc.pages.length : "– / –";
-  $("[data-action=prev-page]").disabled = !doc || state.page === 0;
-  $("[data-action=next-page]").disabled = !doc || state.page + 1 >= doc.pages.length;
-  $(".document-tools").hidden = state.tab === "export";
-  $("#zoom-tools").hidden = state.tab !== "compare";
-  $("#zoom-value").textContent = state.zoom + " %";
-  $("[data-action=larger]").disabled = !page || state.zoom >= 400;
-  $("[data-action=smaller]").disabled = !page || state.zoom <= 50;
-  const engineLabel = r?.engines?.length ? r.engines.join(" + ") : "";
-  $("#engine-status").textContent = engineLabel;
-}
-function stat(label, value, type, sym, action = "") {
-  const tag = action ? "button" : "div";
-  return (
-    "<" +
-    tag +
-    ' class="stat ' +
-    type +
-    '"' +
-    (action ? ' data-action="' + action + '"' : "") +
-    "><i>" +
-    icon(sym) +
-    "</i><div><b>" +
-    esc(value) +
-    "</b><span>" +
-    esc(label) +
-    "</span></div></" +
-    tag +
-    ">"
-  );
-}
-function summary(r) {
-  const lines = r?.lines || [],
-    agreed = lines.filter((l) => l.status === "agree").length;
-  return (
-    '<div class="summary">' +
-    stat("Řádky na stránce", r ? num(lines.length) : "–", "", "lines") +
-    stat("Shodné čtení", r ? num(agreed) : "–", "green", "check") +
-    stat("Řádky ke kontrole", r ? num(lines.length - agreed) : "–", "amber", "alert", "issues") +
-    stat("Korekce náklonu", checkedStatus(r), "", "rotate") +
-    "</div>"
-  );
-}
-function normalizedBox(box, w, h) {
-  if (!Array.isArray(box) || box.length !== 4 || !box.every(Number.isFinite)) return null;
-  const [x0, y0, x1, y1] = box;
-  const x = Math.max(0, Math.min(x0, w)),
-    y = Math.max(0, Math.min(y0, h));
-  const ww = Math.min(x1, w) - x,
-    hh = Math.min(y1, h) - y;
-  return ww > 0 && hh > 0 ? [x, y, ww, hh] : null;
-}
-function svgTag(name, attrs, content) {
-  const el = document.createElementNS("http://www.w3.org/2000/svg", name);
-  for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, String(value));
-  if (content != null) el.textContent = content;
-  return el;
-}
-function renderDrawing(paper, r, page) {
-  const w = page.width,
-    h = page.height;
-  const svg = svgTag("svg", { class: "page-svg", viewBox: "0 0 " + w + " " + h, "aria-hidden": "true" });
-  const tableGroup = svgTag("g", {
-    stroke: "#75847c",
-    "stroke-width": Math.max(0.6, w / 1200),
-    fill: "none",
-  });
-  for (const table of r.tables || []) {
-    const box = normalizedBox(table.layout_box || table.box, w, h);
-    if (!box) continue;
-    const [x, y, bw, bh] = box;
-    tableGroup.append(svgTag("rect", { x, y, width: bw, height: bh }));
-    for (const val of table.x_edges || [])
-      if (Number.isFinite(val) && val > x && val < x + bw)
-        tableGroup.append(svgTag("line", { x1: val, y1: y, x2: val, y2: y + bh }));
-    for (const val of table.y_edges || [])
-      if (Number.isFinite(val) && val > y && val < y + bh)
-        tableGroup.append(svgTag("line", { x1: x, y1: val, x2: x + bw, y2: val }));
-  }
-  svg.append(tableGroup);
-  const metrics = document.createElement("canvas").getContext("2d");
-  metrics.font = "100px Arial";
-  const textGroup = svgTag("g", { "font-family": "Arial, sans-serif", fill: "#27352f" });
-  for (const line of r.lines || []) {
-    const words = Array.isArray(line.words) && line.words.length ? line.words : [line];
-    for (const item of words) {
-      const box = normalizedBox(item.layout_box || item.box, w, h);
-      if (!box || !item.text?.trim()) continue;
-      const [x, y, ww, hh] = box;
-      const m = metrics.measureText(item.text);
-      const ascent = m.actualBoundingBoxAscent,
-        descent = m.actualBoundingBoxDescent;
-      const fontSize = (hh * 100) / Math.max(50, ascent + descent);
-      const baseline = y + hh - (fontSize * descent) / 100;
-      textGroup.append(
-        svgTag(
-          "text",
-          { x, y: baseline, "font-size": fontSize, textLength: ww, lengthAdjust: "spacingAndGlyphs" },
-          item.text,
-        ),
-      );
-    }
-  }
-  svg.append(textGroup);
-  paper.append(svg);
-}
-function renderOverlay(paper, r, page, source) {
-  const map = document.createElement("div");
-  map.className = "map";
-  for (const line of r.lines || []) {
-    const box = normalizedBox(source ? line.box : line.layout_box || line.box, page.width, page.height);
-    if (!box) continue;
-    const [x, y, w, h] = box;
-    const b = document.createElement("button"),
-      id = String(line.id);
-    b.className = "line-box " + (labels[line.status] ? line.status : "review");
-    b.classList.toggle("current", id === state.line);
-    b.dataset.line = id;
-    b.tabIndex = !source && id === (state.line ?? String(r.lines[0]?.id)) ? 0 : -1;
-    b.setAttribute("aria-label", statusText(line.status) + " – " + line.text);
-    b.title = line.text;
-    b.style.left = (x / page.width) * 100 + "%";
-    b.style.top = (y / page.height) * 100 + "%";
-    b.style.width = (w / page.width) * 100 + "%";
-    b.style.height = (h / page.height) * 100 + "%";
-    map.append(b);
-  }
-  for (const [i, region] of (r.regions || []).entries()) {
-    const box = normalizedBox(
-      source ? region.box : region.layout_box || region.box,
-      page.width,
-      page.height,
-    );
-    if (!box || region.type !== "untranscribed") continue;
-    const [x, y, w, h] = box;
-    const b = document.createElement("button");
-    b.className = "region-box";
-    b.classList.toggle("current", state.region === i);
-    b.dataset.region = i;
-    b.tabIndex = source ? -1 : 0;
-    b.title = "Obrazová oblast bez přepisu";
-    b.setAttribute("aria-label", b.title);
-    b.style.left = (x / page.width) * 100 + "%";
-    b.style.top = (y / page.height) * 100 + "%";
-    b.style.width = (w / page.width) * 100 + "%";
-    b.style.height = (h / page.height) * 100 + "%";
-    map.prepend(b);
-  }
-  paper.append(map);
-}
-function paperFor(el, page, r, isSource) {
-  const padder = document.createElement("div");
-  padder.className = "padder";
-  const paper = document.createElement("div");
-  paper.className = "paper";
-  const size =
-    !isSource && r?.layout_width && r?.layout_height
-      ? { width: r.layout_width, height: r.layout_height }
-      : page;
-  paper.style.aspectRatio = size.width + "/" + size.height;
-  paper.style.width = state.zoom + "%";
-  if (isSource) {
-    paper.append(sourceImage(page));
-  } else renderDrawing(paper, r, size);
-  if (r) renderOverlay(paper, r, size, isSource);
-  padder.append(paper);
-  el.append(padder);
-}
-function renderCompare() {
-  const page = currentPage(),
-    r = result(),
-    view = $("#view");
-  if (!page) {
-    view.innerHTML = placeholder(
-      "folderOpen",
-      state.busy || "Otevřete první dokument",
-      "Vyberte soubor nebo jej přetáhněte na pracovní plochu.",
-      "open",
-      "Vybrat soubor",
-    );
-    return;
-  }
-  const ext = nameParts(current().name)[1];
-  const issues = (r?.lines || []).filter((l) => l.status !== "agree").length;
-  const tag = r
-    ? issues
-      ? '<span class="panel-tag warn key">Ke kontrole</span>'
-      : '<span class="panel-tag good">Rozpoznáno</span>'
-    : '<span class="panel-tag">Čeká na OCR</span>';
-  const head = (sym, title, tagText) =>
-    '<div class="panel-head"><span class="panel-title"><i>' +
-    icon(sym) +
-    "</i>" +
-    title +
-    "</span>" +
-    tagText +
-    "</div>";
-  view.innerHTML =
-    '<div class="compare"><section class="panel source" aria-label="Zdroj">' +
-    head("image", "Předloha", '<span class="panel-tag mono">' + esc(ext) + "</span>") +
-    '<div class="scroller"></div></section><section class="panel output" aria-label="Výstup">' +
-    head("document", "Výsledek OCR", tag) +
-    '<div class="scroller"></div></section></div>' +
-    summary(r);
-  const left = $(".source .scroller"),
-    right = $(".output .scroller");
-  paperFor(left, page, r, true);
-  if (r) paperFor(right, page, r, false);
-  else
-    right.innerHTML = placeholder(
-      "scan",
-      state.busy || "Stránka čeká na rozpoznání",
-      "Spusťte OCR pro porovnání řádků se zdrojem.",
-      state.busy ? "" : "recognize",
-      "Rozpoznat stránku",
-    );
-  if (r) synchronizeScroll(left, right, r, page);
-}
-// Keep the centre of the viewed source area in the comparison pane after deskew.
-function synchronizeScroll(left, right, r, page) {
-  const mirrored = new WeakMap();
-  const upright =
-    r.layout_width && r.layout_height ? { width: r.layout_width, height: r.layout_height } : page;
-  for (const [from, to] of [
-    [left, right],
-    [right, left],
-  ]) {
-    from.addEventListener(
-      "scroll",
-      () => {
-        const expected = mirrored.get(from);
-        if (
-          expected &&
-          Math.abs(from.scrollLeft - expected.x) < 1 &&
-          Math.abs(from.scrollTop - expected.y) < 1
-        )
-          return;
-        mirrored.delete(from);
-        let x = from.scrollLeft,
-          y = from.scrollTop;
-        if (r.rotation && r.layout_width && r.layout_height) {
-          const [start, end] = from === left ? [page, upright] : [upright, page];
-          const angle = ((r.rotation * Math.PI) / 180) * (from === left ? 1 : -1);
-          const a = from.getBoundingClientRect(),
-            b = to.getBoundingClientRect();
-          const source = $(".paper", from).getBoundingClientRect(),
-            target = $(".paper", to).getBoundingClientRect();
-          const u = ((a.left + from.clientWidth / 2 - source.left) / source.width - 0.5) * start.width;
-          const v = ((a.top + from.clientHeight / 2 - source.top) / source.height - 0.5) * start.height;
-          const outX = (Math.cos(angle) * u + Math.sin(angle) * v) / end.width + 0.5;
-          const outY = (-Math.sin(angle) * u + Math.cos(angle) * v) / end.height + 0.5;
-          x = to.scrollLeft + target.left - b.left + target.width * outX - to.clientWidth / 2;
-          y = to.scrollTop + target.top - b.top + target.height * outY - to.clientHeight / 2;
-        }
-        to.scrollTo(x, y);
-        mirrored.set(to, { x: to.scrollLeft, y: to.scrollTop });
-      },
-      { passive: true },
-    );
-  }
-}
-function visibleLines() {
-  const lines = result()?.lines || [];
-  return state.filter === "issues" ? lines.filter((l) => l.status !== "agree") : lines;
-}
-function renderReview() {
-  const r = result(),
-    view = $("#view");
-  if (!r) {
-    view.innerHTML = placeholder(
-      "scan",
-      "Chybí výsledek rozpoznání",
-      "Pro kontrolu čtení otevřete a rozpoznejte stránku.",
-      current() ? "recognize" : "open",
-      current() ? "Rozpoznat stránku" : "Otevřít dokument",
-    );
-    return;
-  }
-  const lines = visibleLines();
-  const warnings = r.warnings?.length
-    ? '<div class="warnings">' + r.warnings.map((x) => "<p>" + esc(x) + "</p>").join("") + "</div>"
-    : "";
-  const row = (l, i) =>
-    '<button class="review-row' +
-    (String(l.id) === state.line ? " current" : "") +
-    '" data-line="' +
-    esc(l.id) +
-    '"><span class="line-index">' +
-    String(i + 1).padStart(2, "0") +
-    '</span><span class="line-preview">' +
-    esc(l.text || l.alternative || "Prázdný řádek") +
-    '</span><span class="row-count">' +
-    esc(l.char_count) +
-    ' zn.</span><span class="status-label ' +
-    (labels[l.status] ? l.status : "review") +
-    '">' +
-    esc(statusText(l.status)) +
-    "</span></button>";
-  const list = lines.length
-    ? '<div class="review-list">' +
-      r.lines.map((l, i) => (state.filter === "issues" && l.status === "agree" ? "" : row(l, i))).join("") +
-      "</div>"
-    : placeholder(
-        "check",
-        r.lines?.length ? "Žádné označené řádky" : "Žádný rozpoznaný řádek",
-        r.lines?.length
-          ? "Všechna porovnaná čtení se shodují."
-          : "Zkontrolujte prázdné nebo obtížně čitelné části předlohy.",
-      );
-  view.innerHTML =
-    '<div class="review-wrap">' +
-    warnings +
-    '<div class="review-toolbar"><label>Zobrazit <select class="select" id="line-filter"><option value="issues">Řádky ke kontrole</option><option value="all">Všechny řádky</option></select></label><span class="panel-tag">' +
-    num(lines.length) +
-    " / " +
-    num(r.lines.length) +
-    "</span></div>" +
-    list +
-    "</div>";
-  $("#line-filter").value = state.filter;
-}
-function renderExport() {
-  const doc = current(),
-    view = $("#view");
-  if (!doc) {
-    view.innerHTML = placeholder("folderOpen", "Chybí dokument", "", "open", "Otevřít dokument");
-    return;
-  }
-  const count = doc.pages.filter((_, i) => doc.results[i]).length;
-  const complete = count === doc.pages.length;
-  const opts = Object.entries(formats)
-    .map(
-      ([ext, [name, description]]) =>
-        '<label class="format"><input type="radio" name="format" value="' +
-        ext +
-        '"' +
-        (state.format === ext ? " checked" : "") +
-        "><span><b>" +
-        name +
-        " (." +
-        ext +
-        ")</b><small>" +
-        description +
-        "</small></span></label>",
-    )
-    .join("");
-  view.innerHTML =
-    '<div class="export-wrap"><p>' +
-    (complete
-      ? "Rozpoznané stránky budou uloženy do jednoho souboru."
-      : "Před exportem celého dokumentu je potřeba rozpoznat všechny stránky.") +
-    " Zpracované stránky: " +
-    count +
-    " / " +
-    doc.pages.length +
-    '.</p><div class="formats">' +
-    opts +
-    '</div><div class="inline-actions"><button class="button primary" data-action="' +
-    (complete ? "download" : "recognize-all") +
-    '" ' +
-    (state.busy ? "disabled" : "") +
-    ">" +
-    icon(complete ? "download" : "scan") +
-    (complete ? "Stáhnout soubor" : "Rozpoznat zbývající stránky") +
-    "</button></div></div>";
-}
-let sourceCache = null;
-function sourceImage(page) {
-  if (sourceCache?.page !== page || (sourceCache.image.complete && !sourceCache.image.naturalWidth)) {
-    const image = new Image();
-    image.className = "source-image";
-    image.alt = "Původní strana " + (state.page + 1);
-    image.src = fileURL(page.image);
-    sourceCache = { page, image };
-  }
-  return sourceCache.image;
-}
-function cropPanel(line) {
-  const words = line.words || [];
-  const numeric = words.findIndex(
-    (word, i) =>
-      /^[−–—-]\s*\d/u.test(word.text) ||
-      (/^[−–—-]$/u.test(word.text) && /^\d/u.test(words[i + 1]?.text || "")),
-  );
-  const options =
-    words.length > 1
-      ? '<select id="crop-target" aria-label="Oblast výřezu"><option value="-1">Celý řádek</option>' +
-        words
-          .map(
-            (w, i) =>
-              '<option value="' +
-              i +
-              '"' +
-              (numeric === i ? " selected" : "") +
-              ">" +
-              esc(w.text) +
-              "</option>",
-          )
-          .join("") +
-        "</select>"
-      : "";
-  return (
-    '<section class="crop"><div class="crop-title"><small>Výřez předlohy</small>' +
-    options +
-    '</div><div class="crop-scroll"><canvas id="source-crop" role="img" aria-label="Původní obraz vybraného textu"></canvas></div></section>'
-  );
-}
-async function drawCrop() {
-  const line = currentLine(),
-    page = currentPage(),
-    canvas = $("#source-crop");
-  if (!line || !page || !canvas) return;
-  const image = sourceImage(page),
-    index = Number($("#crop-target")?.value ?? -1);
-  const target = line.words?.[index];
-  let selected = target?.box || line.box;
-  if (target && /^[−–—-]$/u.test(target.text) && line.words[index + 1]) {
-    const next = line.words[index + 1].box;
-    selected = [
-      Math.min(selected[0], next[0]),
-      Math.min(selected[1], next[1]),
-      Math.max(selected[2], next[2]),
-      Math.max(selected[3], next[3]),
-    ];
-  }
-  const b = normalizedBox(selected, page.width, page.height);
-  if (!b) return;
-  const [x, y, w, h] = b,
-    border = Math.max(3, Math.round(h * 0.2));
-  const x0 = Math.max(0, Math.floor(x) - border),
-    y0 = Math.max(0, Math.floor(y) - border);
-  const width = Math.min(page.width, Math.ceil(x + w) + border) - x0;
-  const height = Math.min(page.height, Math.ceil(y + h) + border) - y0;
-  try {
-    await image.decode();
-    if (!canvas.isConnected || Number($("#crop-target")?.value ?? -1) !== index) return;
-    canvas.width = width;
-    canvas.height = height;
-    canvas.getContext("2d").drawImage(image, x0, y0, width, height, 0, 0, width, height);
-    canvas.dataset.ready = "true";
-    canvas.dataset.sourceBox = [x0, y0, width, height].join(",");
-  } catch {
-    if (canvas.isConnected) canvas.parentElement.textContent = "Výřez se nepodařilo načíst.";
-  }
-}
-function markedText(txt, ranges, alternative) {
-  if (txt == null) return "Čtení není k dispozici.";
-  const chars = Array.from(txt);
-  let html = "",
-    cursor = 0;
-  for (const range of ranges || []) {
-    const start = range[alternative ? "alternative_start" : "start"];
-    const end = range[alternative ? "alternative_end" : "end"];
-    if (
-      !Number.isInteger(start) ||
-      !Number.isInteger(end) ||
-      start < cursor ||
-      end <= start ||
-      end > chars.length
-    )
-      continue;
-    html +=
-      esc(chars.slice(cursor, start).join("")) +
-      "<mark>" +
-      esc(chars.slice(start, end).join("")) +
-      "</mark>";
-    cursor = end;
-  }
-  return html + esc(chars.slice(cursor).join(""));
-}
-function evidence(name, count, txt, ranges, alternative = false) {
-  return (
-    "<section><small>" +
-    esc(name) +
-    (count == null ? "" : " · Počet znaků " + esc(count)) +
-    "</small><p>" +
-    markedText(txt, ranges, alternative) +
-    "</p></section>"
-  );
-}
-function renderInspector() {
-  const l = currentLine(),
-    el = $("#inspector");
-  const region = result()?.regions?.[state.region];
-  if (state.region != null && region && state.tab === "compare") {
-    el.innerHTML =
-      '<section class="inspector"><header><strong>Obrazová oblast bez přepisu</strong><button class="icon" data-action="unselect" aria-label="Zavřít detail">' +
-      icon("x") +
-      '</button></header><p class="reasons">V označené části předlohy zůstala kresba bez textového přepisu. Ověřte, zda obsahuje důležitý údaj, razítko nebo podpis.</p></section>';
-    return;
-  }
-  if (!l || state.tab === "export") {
-    el.replaceChildren();
-    return;
-  }
-  const r = result(),
-    i = r.lines.findIndex((x) => String(x.id) === state.line);
-  el.innerHTML =
-    '<section class="inspector" aria-label="Detail řádku"><header><strong>Řádek ' +
-    (i + 1) +
-    ' <span class="status-label ' +
-    (labels[l.status] ? l.status : "review") +
-    '">' +
-    esc(statusText(l.status)) +
-    '</span></strong><div class="inline-actions">' +
-    (state.tab === "review"
-      ? '<button class="button small" data-action="show-on-page">' +
-        icon("compare") +
-        "Najít na stránce</button>"
-      : "") +
-    '<button class="icon" data-action="unselect" aria-label="Zavřít detail" title="Zavřít detail">' +
-    icon("x") +
-    '</button></div></header><div class="evidence">' +
-    cropPanel(l) +
-    evidence(
-      r.engines?.[l.source === "secondary" ? 1 : 0] || "Výstup OCR",
-      l.char_count,
-      l.text,
-      l.differences,
-    ) +
-    evidence(
-      r.engines?.[l.source === "secondary" ? 0 : 1] || "Druhé čtení",
-      l.alternative_count,
-      l.alternative,
-      l.differences,
-      true,
-    ) +
-    "</div>" +
-    (l.reasons?.length ? '<p class="reasons">' + esc(l.reasons.join(" · ")) + "</p>" : "") +
-    "</section>";
-  drawCrop();
-}
 function render() {
+  stopPlayback();
   renderHeader();
+  $("#view").inert = !!state.busy && state.tab !== "scan";
+  if (state.tab === "scan") renderScan();
+  if (state.tab === "pdf") renderPdf();
   if (state.tab === "compare") renderCompare();
   if (state.tab === "review") renderReview();
   if (state.tab === "export") renderExport();
@@ -791,7 +239,8 @@ function selectLine(id, focus = false) {
     const active = b.dataset.line === state.line;
     b.classList.toggle("current", active);
     if (b.classList.contains("line-box") && b.closest(".output"))
-      b.tabIndex = active || (!state.line && b.dataset.line === String(result()?.lines?.[0]?.id)) ? 0 : -1;
+      b.tabIndex =
+        active || (!state.line && b.dataset.line === String(result()?.lines?.[0]?.id)) ? 0 : -1;
   });
   renderInspector();
   if (focus) revealLine();
@@ -809,6 +258,7 @@ function revealLine() {
 function changePage(delta) {
   const idx = state.page + delta;
   if (!current() || idx < 0 || idx >= current().pages.length) return;
+  if (state.busy) return;
   state.page = idx;
   state.line = null;
   state.region = null;
@@ -830,37 +280,6 @@ function zoom(delta) {
     panel.scrollTop = (y * state.zoom) / old;
   }
 }
-async function recognize(all = false) {
-  const doc = current();
-  if (!doc || state.busy) return;
-  const options = { ...state.config };
-  const pages = all ? doc.pages.map((_, i) => i).filter((i) => !doc.results[i]) : [state.page];
-  report();
-  try {
-    for (const index of pages) {
-      setBusy("Rozpoznávám " + (index + 1) + " / " + doc.pages.length);
-      const data = await json(
-        "recognize",
-        {
-          id: doc.id,
-          page: index,
-          languages: options.languages,
-          deskew: Number(options.deskew),
-          second: Number(options.second),
-        },
-        { method: "POST" },
-      );
-      doc.results[index] = data;
-      if (state.id === doc.id && index === state.page) {
-        state.line = null;
-        state.region = null;
-      }
-    }
-    announce("Rozpoznání dokončeno");
-  } finally {
-    setBusy("");
-  }
-}
 async function download() {
   const doc = current();
   if (!doc || state.busy) return;
@@ -868,124 +287,13 @@ async function download() {
   setBusy("Exportuji");
   try {
     const response = await request("export", { id: doc.id, format: ext });
-    const url = URL.createObjectURL(await response.blob());
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = nameParts(doc.name)[0] + "." + ext;
-    document.body.append(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 30_000);
+    await saveFile(response, nameParts(doc.name)[0] + "." + ext);
     announce("Export dokončen");
   } finally {
     setBusy("");
   }
 }
-const supported = /\.(pdf|jpe?g|png|tiff?|bmp|webp)$/i;
-async function importFiles(files, folder = false) {
-  if (state.busy) return;
-  const valid = folder ? [...files].filter((f) => supported.test(f.name)) : [...files];
-  if (!valid.length) {
-    if (files.length) report("Složka neobsahuje podporované dokumenty.");
-    return;
-  }
-  closeDialog();
-  report();
-  const errors = [],
-    added = [];
-  try {
-    for (const [i, file] of valid.entries()) {
-      setBusy("Otevírám " + (i + 1) + " / " + valid.length);
-      try {
-        const data = await json(
-          "import",
-          { filename: file.name },
-          { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: file },
-        );
-        addDoc(data, file.webkitRelativePath || "");
-        added.push(data.id);
-      } catch (e) {
-        errors.push(file.name + " – " + e.message);
-      }
-    }
-    if (added.length) setDoc(added[0]);
-    if (added.length > 1) showDialog("files");
-    if (errors.length) report(errors.join(" · "));
-  } finally {
-    setBusy("");
-  }
-}
-function explorerTree() {
-  const root = { dirs: new Map(), docs: [] },
-    query = state.fileFilter.toLocaleLowerCase("cs");
-  for (const doc of docMap.values()) {
-    if (state.fileType === "pdf" && nameParts(doc.name)[1] !== "PDF") continue;
-    if (query && !(doc.relative || doc.name).toLocaleLowerCase("cs").includes(query)) continue;
-    let node = root;
-    for (const segment of doc.relative.split("/").slice(0, -1).filter(Boolean)) {
-      if (!node.dirs.has(segment)) node.dirs.set(segment, { dirs: new Map(), docs: [] });
-      node = node.dirs.get(segment);
-    }
-    node.docs.push(doc);
-  }
-  function draw(node) {
-    return (
-      [...node.dirs.entries()]
-        .sort(([a], [b]) => a.localeCompare(b, "cs"))
-        .map(
-          ([k, v]) =>
-            '<details class="folder-group" open><summary>' + esc(k) + "</summary>" + draw(v) + "</details>",
-        )
-        .join("") +
-      node.docs
-        .map(
-          (d) =>
-            '<div class="file-entry"><button class="file-item' +
-            (d.id === state.id ? " current" : "") +
-            '" data-doc="' +
-            esc(d.id) +
-            '"><img alt="" loading="lazy" src="' +
-            esc(fileURL(d.pages[0].image)) +
-            '"><span>' +
-            esc(d.name) +
-            (d.sample ? " · Ukázka" : "") +
-            "</span></button>" +
-            (d.sample
-              ? ""
-              : '<button class="icon" data-close-doc="' +
-                esc(d.id) +
-                '" aria-label="Zavřít dokument ' +
-                esc(d.name) +
-                '" title="Zavřít dokument"' +
-                (state.busy ? " disabled" : "") +
-                ">" +
-                icon("x") +
-                "</button>") +
-            "</div>",
-        )
-        .join("")
-    );
-  }
-  return draw(root) || "<p>Žádný odpovídající dokument.</p>";
-}
-async function closeDoc(id) {
-  const doc = docMap.get(id);
-  if (!doc || doc.sample || state.busy) return;
-  await json("forget", { id }, { method: "POST" });
-  docMap.delete(id);
-  if (state.id === id) {
-    const next = docMap.keys().next().value;
-    if (next) setDoc(next);
-    else {
-      state.id = null;
-      state.line = null;
-      state.region = null;
-      state.page = 0;
-      render();
-    }
-  }
-  showDialog("files");
-}
+const supported = /\.(pdf|jpe?g|png|tiff?|bmp|webp|docx|xlsx)$/i;
 function closeDialog() {
   const d = $("#dialog");
   if (d.open) d.close();
@@ -1041,7 +349,7 @@ function showDialog(kind) {
   } else {
     title = "Nápověda";
     body =
-      '<ul class="help-list"><li>Otevřete obrázek nebo PDF. Více souborů můžete přetáhnout na pracovní plochu.</li><li>Po rozpoznání vyberte řádek. Oba panely označí stejné místo a pod dokumentem uvidíte čtení a počet znaků.</li><li>V Kontrole najdete také řádky s jediným čtením. Shoda dvou metod sama o sobě nezaručuje správnost.</li><li>Zkratky Alt+1, Alt+2 a Alt+3 přepínají pracovní režimy. Šipky nahoru a dolů procházejí vybrané řádky.</li></ul>';
+      '<ul class="help-list"><li>Otevřete obrázek, PDF, DOCX nebo XLSX. Více souborů můžete přetáhnout na pracovní plochu.</li><li>Po rozpoznání vyberte řádek. Oba panely označí stejné místo a pod dokumentem uvidíte čtení a počet znaků.</li><li>V Kontrole najdete také řádky s jediným čtením. Shoda dvou metod sama o sobě nezaručuje správnost.</li><li>Dvojklikem upravíte řádek. Pravé tlačítko zobrazí akce podle místa a Ctrl+H hledá v dokumentu.</li><li>Na kartě Úpravy PDF přesuňte miniatury, přidejte dokumenty a poznámky. Dvojklik na stránku vloží komentář.</li><li>Alt+1 až Alt+5 přepíná porovnání, kontrolu, export, PDF a průběh OCR. Šipky nahoru a dolů procházejí vybrané řádky.</li></ul>';
   }
   $("#dialog-content").innerHTML =
     '<div class="dialog-head"><h2 id="dialog-title">' +
@@ -1067,7 +375,7 @@ const actions = {
   larger: () => zoom(1),
   smaller: () => zoom(-1),
   fit: () => zoom(0),
-  recognize: () => recognize(),
+  recognize: () => recognize(false),
   "recognize-all": () => recognize(true),
   download,
   dismiss: () => report(),
@@ -1086,6 +394,10 @@ document.addEventListener("click", (event) => {
   if (!b || b.disabled) return;
   if (b.dataset.tab) {
     setTab(b.dataset.tab);
+    return;
+  }
+  if (b.dataset.reviewPage != null) {
+    changePage(Number(b.dataset.reviewPage) - state.page);
     return;
   }
   if (b.dataset.closeDoc) {
@@ -1154,10 +466,19 @@ document.addEventListener("input", (event) => {
   }
 });
 document.addEventListener("keydown", (event) => {
-  if ($("#dialog").open || event.target.closest("input,textarea,select")) return;
-  if (event.altKey && ["1", "2", "3"].includes(event.key)) {
+  if (event.key === "Escape" && !$("#context-menu").hidden) {
+    $("#context-menu").hidden = true;
+    return;
+  }
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "h" && !$("#dialog").open) {
     event.preventDefault();
-    setTab(["compare", "review", "export"][Number(event.key) - 1]);
+    findReplace();
+    return;
+  }
+  if ($("#dialog").open || event.target.closest("input,textarea,select") || state.busy) return;
+  if (event.altKey && ["1", "2", "3", "4", "5"].includes(event.key)) {
+    event.preventDefault();
+    setTab(["compare", "review", "export", "pdf", "scan"][Number(event.key) - 1]);
     return;
   }
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "o") {
@@ -1218,4 +539,4 @@ async function start() {
     if (!current() && !state.busy) setDoc(demo.value.id);
   } else if (!current()) report("Ukázkový dokument se nepodařilo otevřít. " + demo.reason.message);
 }
-start().catch((e) => report(e.message));
+document.addEventListener("DOMContentLoaded", () => start().catch((e) => report(e.message)));

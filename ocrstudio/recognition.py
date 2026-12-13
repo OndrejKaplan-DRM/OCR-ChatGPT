@@ -84,6 +84,20 @@ def _recognize_tesseract(image: Image.Image, path: Path, languages: list[str]) -
                 line["words"].append(_tess_record(iterator, RIL.WORD))
             if not iterator.Next(RIL.WORD):
                 break
+        # Iterate actual symbol boxes; never interpolate character positions.
+        symbols = api.GetIterator()
+        words = iter(w for line in lines for w in line["words"])
+        word = None
+        while symbols is not None:
+            if not symbols.Empty(RIL.SYMBOL):
+                if word is None or symbols.IsAtBeginningOf(RIL.WORD):
+                    word = next(words, None)
+                    if word is None:
+                        break
+                    word["symbols"] = []
+                word["symbols"].append(_tess_record(symbols, RIL.SYMBOL))
+            if not symbols.Next(RIL.SYMBOL):
+                break
     return [line for line in lines if line["text"]]
 
 
@@ -113,7 +127,7 @@ def _recognize_rapid(image: Image.Image) -> list[dict]:
     for polygon, text, confidence in output or []:
         if text.strip():
             x, y = zip(*polygon)
-            records.append({"text": text.strip(), "confidence": float(confidence),
+            records.append({"text": text.strip(), "confidence": float(confidence), "polygon": np.asarray(polygon).tolist(),
                             "box": [math.floor(min(x)), math.floor(min(y)),
                                     math.ceil(max(x)), math.ceil(max(y))]})
     return records
@@ -190,6 +204,8 @@ def _source_boxes(records: list[dict], inverse: np.ndarray, size: tuple[int, int
         record["box"] = low + high
         if record.get("words"):
             _source_boxes(record["words"], inverse, size)
+        if record.get("symbols"):
+            _source_boxes(record["symbols"], inverse, size)
 
 
 def _reading_quality(lines: list[dict]) -> tuple[int, float]:
@@ -241,8 +257,16 @@ def _rectify(source, path, languages, original):
 
 
 def recognize_image(image: Image.Image, languages: str = "ces+eng", deskew: bool = True,
-                    second_engine: bool = True) -> dict:
+                    second_engine: bool = True, progress=None) -> dict:
     """Return original-pixel line boxes and the independent readings used for review."""
+    def report(step, box=None, text=""):
+        if progress:
+            if box and inverse is not None:
+                item = {"box": box}
+                _source_boxes([item], inverse, source.size)
+                box = item["box"]
+            progress(step, box, text)
+
     requested = _languages(languages)
     source = image if image.mode == "RGB" else image.convert("RGB")
     path, available = _tessdata(requested)
@@ -257,6 +281,7 @@ def recognize_image(image: Image.Image, languages: str = "ces+eng", deskew: bool
     try:
         if not available:
             raise FileNotFoundError("Chybí jazyková data Tesseract. Spusťte scripts/fetch_models.py.")
+        report("Tesseract · hledám text a čtu stránku")
         primary = _recognize_tesseract(source, path, available)
         engines.append("Tesseract")
         missing = [lang for lang in requested if lang not in available]
@@ -267,22 +292,40 @@ def recognize_image(image: Image.Image, languages: str = "ces+eng", deskew: bool
 
     if deskew and engines:
         try:
+            report("Ověřuji náklon a orientaci stránky")
             frame, inverse, primary, angle = _rectify(source, path, available, primary)
         except Exception as exc:
             warnings.append(f"Narovnání nebylo možné ověřit ({type(exc).__name__}). Použit původní snímek.")
 
+    if progress:
+        report("Orientace · " + (f"korekce {angle}°" if angle else "původní obraz"))
+        for line in primary:
+            report("Tesseract · řádek", line["box"], line["text"])
+            for word in line.get("words", []):
+                report("Tesseract · slovo", word["box"], word["text"])
+                for symbol in word.get("symbols", []):
+                    report("Tesseract · znak", symbol["box"], symbol["text"])
     if second_engine:
         try:
+            report("RapidOCR · vyhledávám a čtu oblasti")
             reading = _recognize_rapid(frame)
             if engines:
                 secondary = reading
             else:
                 primary = reading
             engines.append("RapidOCR")
+            for region in reading:
+                report("RapidOCR · oblast", region["box"], region["text"])
         except Exception as exc:
             warnings.append(f"RapidOCR není dostupný ({type(exc).__name__}: {exc}).")
     if not engines:
         raise OCRUnavailable(" ".join(warnings))
+    if deskew and "Tesseract" in engines:
+        from .local_skew import inspect_strips
+        try:
+            inspect_strips(frame, primary, secondary, path, available, report)
+        except Exception as exc:
+            warnings.append(f"Lokální sklon se nepodařilo ověřit ({type(exc).__name__}).")
     if inverse is not None:
         _source_boxes(primary, inverse, source.size)
         _source_boxes(secondary, inverse, source.size)

@@ -6,8 +6,6 @@ import argparse
 import io
 import logging
 import sys
-import threading
-import webbrowser
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from zipfile import ZipFile
@@ -20,6 +18,9 @@ def _process(source, languages, deskew, second):
     from .layout import analyze_page
     from .recognition import recognize_image
 
+    if source.native:
+        yield from source.native
+        return
     for page in range(len(source.pages)):
         image = source.render(page)
         yield analyze_page(image, recognize_image(image, languages, deskew, second))
@@ -49,6 +50,10 @@ def self_test():
             with ZipFile(io.BytesIO(content)) as archive:
                 if archive.testzip() is not None:
                     raise RuntimeError(f"Poškozený export {fmt}")
+            reopened = Source(content)
+            if not reopened.native or not reopened.native[0]["lines"]:
+                raise RuntimeError(f"Nelze znovu načíst text z {fmt}")
+            reopened.render(0)
     # This separate two-page fixture checks machine-readable data after reopening
     # a real workbook. Its second page has a deliberately stale invisible PDF ID.
     from openpyxl import load_workbook
@@ -75,7 +80,17 @@ def self_test():
         finally:
             workbook.close()
     print("OK mixed PDF: 2 pages, stale ID excluded, XLSX reopened: A2 text ID, B2 numeric -0.05, C3 blank, C4 literal.")
-    for asset in ("index.html", "app.js", "style.css"):
+    from .pdf import compose_pdf
+    from .service import Library
+    library = Library()
+    session = library.add("fixture.pdf", pdf.getvalue())
+    combined = compose_pdf([dict(id=session.id, index=0, rotation=90, marks=[
+        dict(kind="comment", at=[.25, .6], text="Kontrola")
+    ]), dict(id=session.id, index=0)], library.get)
+    if len(Source(combined).pages) != 2:
+        raise RuntimeError("Chyba sestavení PDF.")
+    for asset in ("index.html", "app.js", "views.js", "inspector.js", "library.js",
+                  "review.js", "scan.js", "pdf.js", "style.css", "studio.css"):
         if not (ROOT / "static" / asset).is_file():
             raise RuntimeError(f"Chybí rozhraní {asset}")
     print(f"OK PDF, {', '.join(page['engines'])}, {len(page['lines'])} řádků, tabulka, TXT/JSON/DOCX/XLSX a UI.")
@@ -84,7 +99,7 @@ def self_test():
 def configure_log(directory=None):
     if directory is None and getattr(sys, "frozen", False):
         directory = Path(sys.executable).parent / "logs"
-    handlers = [logging.StreamHandler()]
+    handlers = [logging.StreamHandler()] if sys.stderr else []
     if directory:
         try:
             directory.mkdir(parents=True, exist_ok=True)
@@ -97,6 +112,7 @@ def configure_log(directory=None):
 def main(argv=None):
     parser = argparse.ArgumentParser(description="OCR Studio – místní porovnání dokumentů")
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--desktop-test", action="store_true", help=argparse.SUPPRESS)
     mode.add_argument("--self-test", action="store_true", help="ověří obě OCR, PDF a exporty")
     mode.add_argument("--convert", type=Path, metavar="VSTUP", help="rozpozná celý soubor bez prohlížeče")
     parser.add_argument("-o", "--output", type=Path, help="nový soubor .txt, .json, .xlsx nebo .docx")
@@ -128,15 +144,20 @@ def main(argv=None):
                 stream.write(result)
             return 0
         with StudioServer(("127.0.0.1", args.port)) as server:
+            if not args.no_browser:
+                try:
+                    from .desktop import run_desktop
+                    import PySide6
+                except ImportError as exc:
+                    raise RuntimeError('Pro desktop nainstalujte python -m pip install ".[desktop]".') from exc
+                return run_desktop(server, smoke=args.desktop_test)
             url = f"http://127.0.0.1:{server.server_port}/"
             print(f"OCR Studio   {url}\nPro ukončení zavřete toto okno nebo stiskněte Ctrl+C.", flush=True)
-            if not args.no_browser:
-                threading.Timer(.2, webbrowser.open, args=(url,)).start()
             server.serve_forever()
     except KeyboardInterrupt:
         return 0
     except (OSError, ValueError, RuntimeError) as exc:
-        print(str(exc), file=sys.stderr)
+        logging.getLogger("ocrstudio").error("%s", exc)
         return 1
     return 0
 

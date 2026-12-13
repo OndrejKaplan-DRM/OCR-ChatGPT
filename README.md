@@ -6,18 +6,19 @@ Lokální čtečka českých a anglických dokumentů pro kontrolu přepisu podl
 
 ## Spuštění
 
-Stáhněte [OCR Studio pro Windows x64](https://github.com/OndrejKaplan-DRM/OCR-ChatGPT/releases/download/v0.1.0/OCR-Studio-Windows-x64.zip), rozbalte celý archiv, spusťte `Spustit.cmd` a v otevřeném prohlížeči zvolte **Otevřít**. Python i OCR modely jsou součástí přenosného balíčku. Dokumenty se zpracovávají v místním procesu. Po jeho ukončení pracovní seznam i přepisy z paměti zmizí. Export si uložte před zavřením programu. [Přenosné sestavení a ověření](docs/PORTABLE.md)
+Stáhněte [Windows x64](https://github.com/OndrejKaplan-DRM/OCR-ChatGPT/releases/download/v0.2.0/OCR-Studio-Windows-x64.zip) nebo [Linux x64](https://github.com/OndrejKaplan-DRM/OCR-ChatGPT/releases/download/v0.2.0/OCR-Studio-Linux-x64.tar.gz). Celý archiv rozbalte. Ve Windows spusťte **OCR-Studio.exe**, na Linuxu **OCR-Studio**. Aplikace má vlastní okno a obsahuje potřebné modely. Před zavřením si uložte výstupy. Rozpracované dokumenty, opravy a poznámky zůstávají jen v paměti. [Spuštění a kontrola součtu](docs/PORTABLE.md) · [Kritická revize, snímky a naměřené výsledky](docs/REVIZE-0.2.md)
 
-1. Otevřete PDF, JPG, PNG, TIFF, BMP nebo WebP. Ikona složky otevře průzkumník s náhledy, importem složky a filtrem PDF. Při prvním spuštění lze ovládání vyzkoušet na přiloženém českém dodacím listu.
-2. Stiskněte **Rozpoznat**. Tesseract přečte stránku s českými a anglickými jazykovými daty. RapidOCR provede druhé čtení s latinkovým modelem PaddleOCR přes ONNX Runtime. V nastavení lze změnit jazyk Tesseractu, vypnout druhý motor nebo automatické narovnání.
-3. V záložce **Kontrola** projděte odlišné přepisy, osamocené nálezy a upozornění na citlivé údaje. Zkontrolujte také předlohu v místech, kde kterýkoli motor mohl něco vynechat. Šipky procházejí řádky, Alt+1 až Alt+3 přepíná pracovní režimy.
-4. V záložce **Export** uložte odstavce a tabulky jako DOCX, buňky jako XLSX, prostý text jako TXT nebo souřadnice, alternativy a kontrolní důvody jako JSON. Export celého dokumentu vyžaduje rozpoznání všech stran.
+1. **Otevřít** přijímá PDF, JPG, PNG, TIFF, BMP, WebP, DOCX a XLSX. Ikona složky otevře průzkumník. Text Wordu a Excelu se načte přímo ve zjednodušeném náhledu.
+2. **Rozpoznat** spustí Tesseract a RapidOCR. Karta **Průběh OCR** ukazuje aktuální fázi a záznam přijatých oblastí, slov a znaků. Podrobnost lze změnit i při přehrávání. Nastavení umožňuje změnit jazyk Tesseractu, vypnout nezávislé čtení nebo narovnávání.
+3. **Kontrola** nabízí výřez zdroje, počty znaků, návrhy, ruční schválení a návrat k originálu. Dvojklik otevře úpravu řádku, pravé tlačítko nabídne akce podle místa. Ctrl+H vyhledává a nahrazuje výskyty na všech zpracovaných stranách. Červeně jsou zvýrazněné zvlášť rizikové údaje, žlutě ostatní nejistoty a zeleně shoda nebo schválení.
+4. **Úpravy PDF** spojí více dokumentů. Přes **Vložit** lze vybrat soubory i rozsahy stran. Přetažením miniatury změníte pořadí. Strany lze otočit, vyřadit, opatřit komentářem dvojklikem a zvýraznit tahem. **Uložit PDF** zachová původní stránky s úpravami sestavy. K přepisu sestaveného dokumentu slouží **Otevřít sestavu v OCR**.
+5. **Export** doporučí Word nebo Excel podle délky textu a tabulek. Nabízí DOCX, XLSX, TXT, JSON i vlastní XLSX pro každou tabulku. Opravený text se ukládá právě tady. Samostatnou tabulku lze uložit ještě před dokončením celého dokumentu.
 
 ## Rozpoznání a jeho meze
 
 PDF se vykresluje přes PDFium a oba motory čtou shodné pixely. Tím lze ověřovat i soubory se zastaralou skrytou textovou vrstvou. Aplikace respektuje orientaci fotografie v EXIF. Při sklonu nebo natočení na bok porovná rozpoznání původní a narovnané stránky. Rozhodnutí využívá množství přečteného textu, skóre OCR a orientaci řádků. Souřadnice vrací do zobrazené předlohy. Jde o rozhodovací heuristiku, přesnost změny se ověřuje proti referenci.
 
-Jednoduché uzavřené mřížky mají skutečné řádky, sloupce a prázdné buňky. Členění sloupců a spojení řádků do odstavců je geometrické. Tabulky bez linek, sloučené buňky, perspektiva fotky, ozdobné písmo, razítka a podpisy vyžadují vizuální kontrolu. Zachované obrazové oblasti a jejich souřadnice pomáhají najít části bez přepisu. Vstup může mít až 64 MiB a 200 stran. Velké obrazy se zmenší pro zpracování. U složitějšího rozložení slouží dvojice zdroj/výstup ke kontrole ještě před exportem.
+Jednoduché uzavřené mřížky mají skutečné řádky, sloupce a prázdné buňky. Členění sloupců a spojení řádků do odstavců je geometrické. U některých tabulek bez linek lze odhadnout buňky z opakujících se sloupců a číselných řádků. Při proměnlivém sklonu se zkouší nové čtení jednotlivých výřezů, původní přepis zůstává k porovnání. Odhadnuté tabulky, sloučené buňky, perspektiva fotky, ozdobné písmo, razítka a podpisy vyžadují vizuální kontrolu. Zachované obrazové oblasti a jejich souřadnice pomáhají najít části bez přepisu. Vstup může mít až 64 MiB a 200 stran. Velké obrazy se zmenší pro zpracování. U složitějšího rozložení slouží dvojice zdroj/výstup ke kontrole ještě před exportem.
 
 Při kontrole znaménka se zobrazí výřez zdroje, i když obě čtení vrátí stejnou pomlčku. V XLSX mohou jednoznačně číselné buňky obsahovat čísla. Identifikátory s počátečními nulami a text začínající rovnítkem zůstanou textem. U sporného zápisu obsahuje buňka poznámku s přepisem.
 
@@ -28,7 +29,7 @@ Při kontrole znaménka se zobrazí výřez zdroje, i když obě čtení vrátí
 Pro vývoj použijte 64bitový CPython 3.12 a virtuální prostředí. První příprava závislostí a modelů potřebuje síť. Následující příkazy spusťte z kořene repozitáře.
 
 ```sh
-python -m pip install -e .
+python -m pip install -e ".[desktop]"
 python scripts/fetch_models.py
 python -m ocrstudio
 python -m ocrstudio --convert vstup.pdf -o vystup.docx
@@ -49,6 +50,8 @@ for i in range(len(source.pages)):
 Path("kontrola.json").write_bytes(export_document(pages, "json"))
 ```
 
+Samotné jádro lze nainstalovat příkazem `python -m pip install -e .`. U vstupů DOCX a XLSX zpřístupňuje `source.native` přímo seznam stránek s textem a geometrií.
+
 Modely se hledají v `ocrstudio/models/`. Pro sdílenou instalaci nastavte `OCRSTUDIO_MODELS` na adresář připravený příkazem `python scripts/fetch_models.py --dest CESTA`. Hash každého modelu je připnutý ve skriptu.
 
 ## Ověření a vývojová paměť
@@ -56,6 +59,7 @@ Modely se hledají v `ocrstudio/models/`. Pro sdílenou instalaci nastavte `OCRS
 ```sh
 python -m unittest discover -s tests -v
 python -m ocrstudio --self-test
+python -m ocrstudio --desktop-test
 python -m ocrstudio.benchmark --require-dual --output vlastni-mereni.json
 python -m ocrstudio.benchmark --require-dual --corpus benchmarks/external/corpus.json
 ```

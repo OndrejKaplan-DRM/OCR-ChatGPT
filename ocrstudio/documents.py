@@ -67,6 +67,10 @@ class Source:
     def __init__(self, data: bytes):
         if not data or len(data) > MAX_FILE:
             raise DocumentError("Vyberte neprázdný soubor o velikosti nejvýše 64 MiB.")
+        self.native = None
+        if data.startswith(b"PK\x03\x04"):
+            from .office import render_office
+            data, self.native = render_office(data)
         self.data = data
         self.is_pdf = b"%PDF-" in data[:1024] and not data.startswith((b"\x89PNG", b"\xff\xd8", b"II", b"MM"))
         self.pages: list[PageInfo] = []
@@ -74,6 +78,9 @@ class Source:
             with _pdf(data) as document:
                 self._count(len(document))
                 self.pages = [_fit(*document.get_page_size(i), DPI / 72) for i in range(len(document))]
+                if self.native:
+                    for result, info in zip(self.native, self.pages, strict=True):
+                        result.update(width=info.width, height=info.height)
         else:
             with _raster(data) as image:
                 self._count(image.n_frames if image.format == "TIFF" else 1)
@@ -101,7 +108,7 @@ class Source:
             with _pdf(self.data) as document:
                 page = document[index]
                 try:
-                    bitmap = page.render(scale=info.scale)
+                    bitmap = page.render(scale=info.scale, draw_annots=True)
                     try:
                         return bitmap.to_pil().convert("RGB")
                     finally:

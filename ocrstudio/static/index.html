@@ -6,8 +6,15 @@
     <meta name="color-scheme" content="light" />
     <link rel="icon" href="/static/mark.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/static/style.css" />
+    <link rel="stylesheet" href="/static/studio.css" />
     <title>OCR Studio</title>
     <script defer src="/static/app.js"></script>
+    <script defer src="/static/views.js"></script>
+    <script defer src="/static/inspector.js"></script>
+    <script defer src="/static/library.js"></script>
+    <script defer src="/static/review.js"></script>
+    <script defer src="/static/scan.js"></script>
+    <script defer src="/static/pdf.js"></script>
   </head>
   <body>
     <a class="skip" href="#workspace">Přejít na dokument</a>
@@ -17,9 +24,11 @@
       </div>
       <nav class="tabs" aria-label="Pracovní režim">
         <button data-tab="compare" aria-current="page"><i data-icon="compare"></i>Porovnání</button>
+        <button data-tab="scan"><i data-icon="pulse"></i>Průběh OCR</button>
         <button data-tab="review">
           <i data-icon="scan"></i>Kontrola<span class="tab-count" id="review-count" hidden></span>
         </button>
+        <button data-tab="pdf"><i data-icon="pages"></i>Úpravy PDF</button>
         <button data-tab="export"><i data-icon="export"></i>Export</button>
       </nav>
       <span class="local"><b></b>Lokální režim</span>
@@ -44,6 +53,17 @@
         </button>
         <button class="rail-action" data-tab="review" title="Kontrola (Alt+2)" aria-label="Kontrola">
           <i data-icon="scan"></i>
+        </button>
+        <button class="rail-action" data-tab="pdf" title="Úpravy PDF (Alt+4)" aria-label="Úpravy PDF">
+          <i data-icon="pages"></i>
+        </button>
+        <button
+          class="rail-action"
+          data-action="find"
+          title="Najít a nahradit (Ctrl+H)"
+          aria-label="Najít a nahradit"
+        >
+          <i data-icon="search"></i>
         </button>
         <button class="rail-action" data-tab="export" title="Export (Alt+3)" aria-label="Export">
           <i data-icon="export"></i>
@@ -93,6 +113,14 @@
             <div class="view-title">
               <i data-icon="compare" id="view-icon"></i>
               <h2 id="view-title">Porovnání stránky</h2>
+            </div>
+            <div class="review-tools">
+              <button class="button small" data-action="find" title="Ctrl+H">
+                <i data-icon="search"></i>Najít a nahradit
+              </button>
+              <button class="button small" data-action="next-risk">
+                <i data-icon="alert"></i>Další nejistota
+              </button>
             </div>
             <div class="document-tools">
               <div class="pages" aria-label="Stránkování">
@@ -146,7 +174,8 @@
         </section>
         <div id="inspector"></div>
         <footer class="foot">
-          <span><i data-icon="shield"></i>Zpracování v tomto zařízení</span><span id="engine-status"></span>
+          <span><i data-icon="shield"></i>Zpracování v tomto zařízení</span
+          ><span id="engine-status"></span>
         </footer>
       </main>
     </div>
@@ -154,10 +183,18 @@
     <input
       id="file-picker"
       type="file"
-      accept=".png,.jpg,.jpeg,.pdf,.tif,.tiff,.bmp,.webp"
+      accept=".png,.jpg,.jpeg,.pdf,.tif,.tiff,.bmp,.webp,.docx,.xlsx"
       multiple
       hidden
     />
+    <input
+      type="file"
+      id="pdf-picker"
+      hidden
+      multiple
+      accept=".pdf,.png,.jpg,.jpeg,.tif,.tiff,.bmp,.webp,.docx,.xlsx"
+    />
+    <div id="context-menu" hidden></div>
     <input id="folder-picker" type="file" multiple webkitdirectory hidden />
     <div id="drop-overlay" hidden>
       <div><i data-icon="upload"></i>Otevřít dokumenty</div>

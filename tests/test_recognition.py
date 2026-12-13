@@ -77,6 +77,13 @@ class RecognitionTests(unittest.TestCase):
                 self.assertEqual(page["rotation"], correction)
                 self.assertEqual((page["layout_width"], page["layout_height"]), normal.size)
                 self.assertEqual([l["text"] for l in page["lines"]], lines)
+                word = page["lines"][0]["words"][0]
+                symbol = word["symbols"][0]
+                self.assertEqual(symbol["text"], "F")
+                for key in ("box", "layout_box"):
+                    a, b, c, d = word[key]
+                    x, y, r, s = symbol[key]
+                    self.assertTrue(a-1 <= x < r <= c+1 and b-1 <= y < s <= d+1, (key, word[key], symbol[key]))
                 for observed, ref in zip(page["lines"], refs):
                     left, top, right, bottom = ref
                     if correction == 90:

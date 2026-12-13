@@ -8,6 +8,7 @@ import logging
 import mimetypes
 import re
 import threading
+import time
 import uuid
 from dataclasses import dataclass, field
 from http import HTTPStatus
@@ -41,14 +42,15 @@ class Session:
     id: str = field(default_factory=lambda: uuid.uuid4().hex)
     lock: threading.RLock = field(default_factory=threading.RLock)
     results: list = field(init=False)
+    revision: int = 0
 
     def __post_init__(self):
-        self.results = [None] * len(self.source.pages)
+        self.results = self.source.native or [None] * len(self.source.pages)
 
     def describe(self):
         with self.lock:
             return dict(
-                id=self.id, name=self.name, results=list(self.results),
+                id=self.id, name=self.name, results=list(self.results), revision=self.revision,
                 pages=[dict(width=p.width, height=p.height, image=f"/api/image/{self.id}/{i}")
                        for i, p in enumerate(self.source.pages)],
             )
@@ -64,7 +66,7 @@ class Library:
         session = Session(name[:240], Source(data))
         with self.lock:
             total = sum(len(item.source.data) for item in self.items.values())
-            if total + len(data) > 256 * 1024**2 or len(self.items) >= 100:
+            if total + len(session.source.data) > 256 * 1024**2 or len(self.items) >= 100:
                 raise RequestError(409, "Pracovní prostor je plný. Zavřete dříve otevřené dokumenty.")
             self.items[session.id] = session
         return session
@@ -81,7 +83,10 @@ class Library:
                 doc = self.add("Dodací list DL-2026-041.png", (ROOT / "assets/dodaci-list.png").read_bytes())
                 measured = ROOT / "assets/dodaci-list.ocr.json"
                 if measured.exists():
+                    from .review import assess
                     doc.results[0] = json.loads(measured.read_text("utf-8"))
+                    for line in doc.results[0]["lines"]:
+                        assess(line)
                 self.demo_id = doc.id
             return self.items[self.demo_id]
 
@@ -155,6 +160,89 @@ class Handler(BaseHTTPRequestHandler):
             raise RequestError(400, "Neplatné číslo strany.")
         return int(value)
 
+    def read_json(self):
+        length = self.headers.get("Content-Length", "")
+        if not length.isascii() or not length.isdigit() or len(length) > 10 or int(length) > 8 * 1024**2:
+            raise RequestError(413, "Požadavek je příliš velký.")
+        try:
+            obj = json.loads(self.rfile.read(int(length)))
+        except (ValueError, RecursionError) as exc:
+            raise RequestError(400, "Nelze přečíst data požadavku.") from exc
+        if not isinstance(obj, dict):
+            raise RequestError(400, "Neplatný požadavek.")
+        return obj
+
+    def recognize(self, doc, page, q):
+        from .layout import analyze_page
+        from .recognition import recognize_image
+
+        languages = q.get("languages", "ces+eng")
+        if not re.fullmatch(r"[a-z]{3}(?:\+[a-z]{3}){0,3}", languages):
+            raise RequestError(400, "Neplatný výběr jazyků OCR.")
+        stream = q.get("stream") == "1"
+        with doc.lock:
+            revision = doc.revision
+            old = doc.results[page]
+            if str(revision) != q.get("revision", str(revision)):
+                raise RequestError(409, "Dokument se mezitím změnil.")
+            if old and ("Office" in old["engines"] or any("original" in l for l in old["lines"])) and q.get("replace") != "1":
+                raise RequestError(409, "Nejprve potvrďte nahrazení původních řádků novým OCR.")
+        if stream:
+            self.send_response(200)
+            self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.close_connection = True
+        started = time.monotonic()
+
+        def event(**fields):
+            if stream:
+                fields["ms"] = round((time.monotonic() - started) * 1000)
+                self.wfile.write((json.dumps(fields, ensure_ascii=False, allow_nan=False) + "\n").encode())
+                self.wfile.flush()
+
+        def progress(step, box=None, text=""):
+            event(step=step, box=box, text=text)
+
+        try:
+            progress("Čekám na volný OCR motor")
+            with ENGINE_SLOT:
+                progress("Načítám obraz stránky")
+                img = doc.source.render(page)
+                recognized = recognize_image(img, languages, q.get("deskew", "1") != "0",
+                                             q.get("second", "1") != "0", progress=progress if stream else None)
+                progress("Porovnávám přepisy, hledám sloupce a tabulky")
+                result = analyze_page(img, recognized)
+                for table in result["tables"]:
+                    label = "Tabulka bez linek · ověřit" if table.get("inferred") else "Tabulka"
+                    progress(label, table["box"], f'{len(table["rows"])} × {len(table["x_edges"])-1}')
+                for line in result["lines"]:
+                    progress("Kontrola · " + ("shoda" if line["status"] == "agree" else "ověřit"),
+                             line["box"], line["text"])
+                with doc.lock:
+                    if doc.revision != revision:
+                        raise RequestError(409, "Dokument se během rozpoznání změnil. Zopakujte akci.")
+                    doc.results[page] = result
+                    doc.revision += 1
+                    revision = doc.revision
+            LOG.info("Strana %d rozpoznána, motory %s, řádky %d", page+1, result["engines"], len(result["lines"]))
+            if stream:
+                event(result=result, revision=revision)
+            else:
+                self.respond(result)
+        except (BrokenPipeError, ConnectionResetError):
+            return
+        except Exception as exc:
+            known = isinstance(exc, (ValueError, RuntimeError, RequestError))
+            if not known:
+                LOG.exception("Chyba při rozpoznávání")
+            message = str(exc) if known else "Rozpoznání selhalo. Zkontrolujte diagnostický log."
+            if stream:
+                event(error=message)
+            else:
+                raise RequestError(getattr(exc, "status", 422), message) from exc
+
     def route(self, method, path, q):
         library = self.server.library
         if method == "GET" and (path == "/" or path.startswith("/static/")):
@@ -198,24 +286,27 @@ class Handler(BaseHTTPRequestHandler):
             img.save(stream, format="PNG", compress_level=2)
             return self.reply(stream.getvalue(), "image/png")
         if method == "POST" and path == "/api/recognize":
-            from .layout import analyze_page
-            from .recognition import recognize_image
             doc = library.get(q.get("id"))
-            page = self.page_index(q.get("page", "0"), doc)
-            languages = q.get("languages", "ces+eng")
-            if not re.fullmatch(r"[a-z]{3}(?:\+[a-z]{3}){0,3}", languages):
-                raise RequestError(400, "Neplatný výběr jazyků OCR.")
-            with ENGINE_SLOT:
-                img = doc.source.render(page)
-                try:
-                    recognized = recognize_image(img, languages, q.get("deskew", "1") != "0", q.get("second", "1") != "0")
-                except (ValueError, RuntimeError) as exc:
-                    raise RequestError(422, str(exc)) from exc
-                result = analyze_page(img, recognized)
-                with doc.lock:
-                    doc.results[page] = result
-            LOG.info("Strana %d rozpoznána, motory %s, řádky %d", page+1, result["engines"], len(result["lines"]))
-            return self.respond(result)
+            return self.recognize(doc, self.page_index(q.get("page", "0"), doc), q)
+        if method == "POST" and path == "/api/edit":
+            from .review import edit_pages
+            doc = library.get(q.get("id"))
+            body = self.read_json()
+            with doc.lock:
+                if body.get("revision") != doc.revision:
+                    raise RequestError(409, "Dokument se mezitím změnil. Načtěte jeho aktuální stav.")
+                doc.results = edit_pages(doc.results, body.get("changes"))
+                doc.revision += 1
+                snapshot = doc.describe()
+            return self.respond(snapshot)
+        if method == "GET" and path == "/api/document":
+            return self.respond(library.get(q.get("id")).describe())
+        if method == "POST" and path == "/api/pdf":
+            from .pdf import compose_pdf
+            data = compose_pdf(self.read_json().get("pages"), library.get)
+            if q.get("open") == "1":
+                return self.respond(library.add("Sestavený dokument.pdf", data).describe(), 201)
+            return self.reply(data, "application/pdf", disposition='attachment; filename="Dokument.pdf"')
         if method == "GET" and path == "/api/export":
             from .exports import export_document
             doc = library.get(q.get("id"))
@@ -223,10 +314,17 @@ class Handler(BaseHTTPRequestHandler):
             if fmt not in EXPORT_TYPES:
                 raise RequestError(400, "Neznámý formát exportu.")
             with doc.lock:
-                if any(page is None for page in doc.results):
+                pages = list(doc.results)
+                if "table" in q and fmt == "xlsx":
+                    page = pages[self.page_index(q.get("page", ""), doc)]
+                    num = q["table"]
+                    if page is None or not re.fullmatch("[0-9]{1,4}", num) or int(num) >= len(page["tables"]):
+                        raise RequestError(400, "Zvolená tabulka neexistuje.")
+                    pages = [{**page, "blocks": [{"type": "table", "table_index": int(num)}]}]
+                if any(page is None for page in pages):
                     raise RequestError(409, "Před exportem rozpoznejte všechny strany dokumentu.")
                 try:
-                    data = export_document(list(doc.results), fmt)
+                    data = export_document(pages, fmt)
                 except ValueError as exc:
                     raise RequestError(422, str(exc)) from exc
             name = Path(doc.name.replace("\\", "/")).stem + "." + fmt

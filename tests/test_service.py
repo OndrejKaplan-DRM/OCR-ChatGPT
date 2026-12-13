@@ -67,3 +67,40 @@ class ServiceTests(unittest.TestCase):
             self.fetch("/api/import?name=test.png", b"not an image")
         self.assertEqual(err.exception.code, 422)
         self.assertTrue(json.load(err.exception)["error"])
+
+    def test_edit_protects_against_stale_writes_and_ocr_overwrite(self):
+        file = io.BytesIO()
+        doc = Document()
+        doc.add_paragraph("Řádek")
+        doc.save(file)
+        info = json.loads(self.fetch("/api/import?filename=text.docx", file.getvalue()))
+        path = "/api/edit?id=" + info["id"]
+        body = json.dumps(dict(revision=0, changes=[dict(page=0, line="L1", text="Potvrzeno")])).encode()
+        saved = json.loads(self.fetch(path, body))
+        self.assertEqual(saved["revision"], 1)
+        for endpoint in (path, "/api/recognize?id=" + info["id"]):
+            with self.assertRaises(HTTPError) as err:
+                self.fetch(endpoint, body)
+            self.assertEqual(err.exception.code, 409)
+        self.assertEqual(self.fetch("/api/export?id=" + info["id"]), b"Potvrzeno")
+
+    def test_timeline_and_table_export_before_last_page(self):
+        from ocrstudio.service import ROOT
+        from ocrstudio.recognition import diagnostics
+        from openpyxl import load_workbook
+        if "Tesseract" not in diagnostics("eng")["engines"]:
+            self.skipTest("Tesseract is required for symbol checks")
+        info = json.loads(self.fetch("/api/import", (ROOT / "assets/kontrola-exportu.pdf").read_bytes()))
+        raw = self.fetch("/api/recognize?stream=1&second=0&page=1&id=" + info["id"], b"")
+        events = [json.loads(row) for row in raw.splitlines()]
+        self.assertEqual(events[-1]["revision"], 1)
+        times = [e["ms"] for e in events]
+        self.assertEqual(times, sorted(times))
+        for level in ("řádek", "slovo", "znak"):
+            observed = next(e for e in events if e.get("step") == "Tesseract · " + level)
+            self.assertTrue(observed["text"])
+            self.assertEqual(len(observed["box"]), 4)
+        xlsx = self.fetch("/api/export?format=xlsx&page=1&table=0&id=" + info["id"])
+        book = load_workbook(io.BytesIO(xlsx))
+        self.assertEqual((book.active.max_row, book.active.max_column), (4,3))
+        book.close()

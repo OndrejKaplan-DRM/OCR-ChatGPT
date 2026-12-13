@@ -233,6 +233,18 @@ def _make_line(observation, peers, engine_count, ambiguous=False, secondary_only
     if any(ch == "\ufffd" or unicodedata.category(ch) in {"Cc", "Co", "Cs"}
            for ch in text + (alternative or "")):
         reasons.append("Přepis obsahuje řídicí, soukromý nebo náhradní znak.")
+    # A rectified fragment must never be offered to replace an entire row.
+    retry_sources = [observation] if len(peers) > 1 else [observation, *peers]
+    retries = [obs["local_read"] for obs in retry_sources if obs.get("local_read", {}).get("text")]
+    local_candidate = None
+    for retry in retries:
+        if retry["text"] != text:
+            reasons.append("Čtení po místním narovnání se liší. Zkontrolujte výřez.")
+            if retry["confidence"] >= .8 and (
+                retry["text"] == alternative or retry["confidence"] > (confidence or 0) + .08
+            ):
+                local_candidate = retry["text"]
+                break
     status = "review" if reasons else "agree" if peers else "single"
     differences = []
     if alternative is not None and text != alternative and max(len(text), len(alternative)) <= 4000:
@@ -243,6 +255,7 @@ def _make_line(observation, peers, engine_count, ambiguous=False, secondary_only
         ]
     return {"text": text, "box": observation["box"], "words": observation.get("words", []),
             "confidence": confidence, "alternative_confidence": alt_confidence,
+            "local_readings": retries, "local_candidate": local_candidate,
             "alternative": alternative, "status": status, "reasons": reasons,
             "char_count": len(text), "alternative_count": len(alternative) if peers else None,
             "differences": differences, "source": "secondary" if secondary_only else "primary"}
@@ -411,12 +424,76 @@ def _remaining_regions(image, lines, tables):
     return regions
 
 
+def _unruled_table(lines, width, height):
+    """Infer a rectangular data grid only with repeated, separated alignment stops."""
+    if len(lines) < 8:
+        return None
+    h = max(4, median(_height(l["box"]) for l in lines))
+    rows = []
+    for line in sorted(lines, key=lambda l: (l["box"][1] + l["box"][3])):
+        box = line["box"]
+        center = (box[1] + box[3]) / 2
+        if not rows or abs(center - rows[-1][0]) > h * .65:
+            rows.append((center, []))
+        rows[-1][1].append(line)
+    candidates = []
+    band = []
+    for y, row in rows:
+        if len(row) < 2 or (band and y - band[-1][0] > 4.5 * h):
+            candidates.append(band)
+            band = []
+        if len(row) >= 2:
+            band.append((y, row))
+    candidates.append(band)
+    band = max(candidates, key=len)
+    if len(band) < 3 or len(band) > 250:
+        return None
+    master = max((row for _, row in band), key=len)
+    stops = sorted(l["box"][0] for l in master)
+    if not 3 <= len(stops) <= 16 or len(band) * len(stops) > MAX_TABLE_CELLS:
+        return None
+    columns = [[] for _ in stops]
+    for _, row in band:
+        used = set()
+        for line in row:
+            x = line["box"][0]
+            key = min(range(len(stops)), key=lambda k: abs(stops[k] - x))
+            if abs(stops[key] - x) > .85 * h or key in used:
+                return None
+            used.add(key)
+            columns[key].append(line)
+    if any(len(col) < len(band) * .60 for col in columns):
+        return None
+    if sum(any(c.isdigit() for c in l["text"]) for col in columns for l in col) < len(band):
+        return None
+    boxes = [_union([l["box"] for l in col]) for col in columns]
+    if any(right[0] - left[2] < .85 * h for left, right in zip(boxes, boxes[1:])):
+        return None
+    # Prefer the repeated left tab stops. Keep exterior padding inside the page.
+    xs = [max(0, round(b[0] - .4 * h)) for b in boxes]
+    xs.append(min(width, round(max(boxes[-1][2] + .4*h, xs[-1] + median(np.diff(xs))))))
+    horizontal = [_union([l["box"] for l in row]) for _, row in band]
+    if any(b[1] <= a[3] for a, b in zip(horizontal, horizontal[1:])):
+        return None
+    ys = [max(0, round(horizontal[0][1] - .4*h))]
+    ys.extend(round((a[3] + b[1]) / 2) for a, b in zip(horizontal, horizontal[1:]))
+    ys.append(min(height, round(horizontal[-1][3] + .4*h)))
+    cells = [[dict(box=[l, t, r, b], line_ids=[], text="") for l, r in zip(xs, xs[1:])]
+             for t, b in zip(ys, ys[1:])]
+    return dict(box=[xs[0], ys[0], xs[-1], ys[-1]], cells=cells, x_edges=xs, y_edges=ys, inferred=True)
+
+
 def _analyze_frame(image, recognition):
     """Build comparison lines, row-major table cells and reading-order blocks."""
     tables, issues = _grid_tables(image)
     primary = _observations(recognition["primary"], tables)
     secondary = _observations(recognition["secondary"], tables)
     lines = _reconcile(primary, secondary, len(recognition["engines"]))
+    if not tables and not issues:
+        inferred = _unruled_table(lines, image.width, image.height)
+        if inferred:
+            tables.append(inferred)
+            issues.append("Tabulka bez linek byla odhadnuta podle rozestupů. Ověřte přiřazení buněk.")
     height = median([_height(l["box"]) for l in lines] or [12])
     cell_lines = defaultdict(list)
     flow = []
@@ -461,6 +538,9 @@ def _analyze_frame(image, recognition):
     if regions:
         issues.append("Zdroj obsahuje obrazové oblasti bez přepisu. Mohou obsahovat text, podpis nebo razítko.")
     check_context(ordered_lines)
+    from .review import assess
+    for line in ordered_lines:
+        assess(line)
     suspicious = Counter(l["status"] for l in lines)
     return {"width": image.width, "height": image.height, "engines": recognition["engines"],
             "warnings": list(dict.fromkeys([*recognition.get("warnings", []), *issues])),
@@ -480,8 +560,9 @@ def analyze_page(image, recognition):
 
     def upright(record):
         result = {**record, "box": record["layout_box"]}
-        if "words" in record:
-            result["words"] = [upright(w) for w in record["words"]]
+        for key in ("words", "symbols"):
+            if key in record:
+                result[key] = [upright(child) for child in record[key]]
         return result
 
     frame, inverse = _rotate(image, angle)

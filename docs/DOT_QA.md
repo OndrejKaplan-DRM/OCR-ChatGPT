@@ -16,6 +16,12 @@ python scripts/qa_dot.py OCR-ChatGPT_QA.zip --executable ".\OCR-Studio\OCR-Studi
 
 Kód 0 znamená úspěch nastavených bran, 1 změřenou odchylku a 2 neúspěšný běh. Dočasné vstupy i vytvořené převody jsou v cestě s mezerami a diakritikou. JSON z přepínače `--predictions` obsahuje skutečné přepisy a normalizované souřadnice vůči originálu, vhodné pro `evaluate.py` z archivu. Výstup v `--report` zachycuje i otevřené hodnoty a datové typy XLSX. Oba soubory patří do lokálního pracovního adresáře.
 
+## Nové ověření verze 0.2.0
+
+13. prosince 2026 jsme zopakovali první příkaz pro všech 11 případů na Linuxu x64. Použili jsme `ces+eng`, narovnání, Tesserocr 2.13.0, RapidOCR 1.4.4, ONNX Runtime 1.32.0 a pypdfium2 5.15.2. Změna v případě 07 je podstatná. Dříve se četly tři oddělené sloupce, nyní existuje tabulka se čtyřmi řádky a třemi sloupci včetně prázdné C3. Výsledek bez linek má příznak `inferred` a pokyn ke kontrole.
+
+Případy 06 i 07 mají 11/12 přesných surových hodnot a v obou prošlo ověření typů a hodnot XLSX. U obou má B2 chybný znak mínusu a kontrola úplné shody buněk zůstává nesplněná. Celkem prošlo 9/11 případů. V devíti netabulkových případech zůstává 33 změn na 621 referenčních znacích. Nedochází ke změně referencí ani zpětnému započtení ručních oprav mezi úspěchy automatického rozpoznání. [Revize a omezení](REVIZE-0.2.md)
+
 ## Výsledky čtyř prioritních případů
 
 Měřeno 10. prosince 2026 při vývoji oprav nad revizí `ec49441` (SHA-256 adaptéru `1c9d15101541552a83697bc49b8148f4ecb68138f09889da6e9c12546dae3a01`), na Linuxu x86-64, CPU AMD EPYC 9V45, přes skutečný CLI. Nastavení `ces+eng`, oba motory, automatické narovnání. Tesserocr 2.13.0 s Tesseractem 5.5.4, RapidOCR 1.4.4 s ONNX Runtime 1.32.0. SHA-256 jednotlivých vah určuje [instalační skript](../scripts/fetch_models.py). Přiložený Windows příkaz umožňuje samostatné měření rozbaleného programu.

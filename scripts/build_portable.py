@@ -58,6 +58,7 @@ def freeze():
         if library.is_file():
             options.extend([kind, f"{library}:tesserocr.libs"])
     if WINDOWS:
+        options.extend(["--windowed", "--icon", str(ROOT / "packaging/app.ico")])
         for dll in sorted(windows_runtime().glob("*.dll")):
             options.extend(["--add-binary", f"{dll}:."])
     subprocess.run(
@@ -68,8 +69,9 @@ def freeze():
 
 def notices(destination: Path):
     destination.mkdir(parents=True, exist_ok=True)
-    for name in ("THIRD-PARTY.md", "Apache-2.0.txt"):
+    for name in ("THIRD-PARTY.md", "Apache-2.0.txt", "LGPL-3.0.txt", "GPL-3.0.txt"):
         shutil.copy2(ROOT / "packaging" / name, destination)
+    shutil.copy2(ROOT / "ocrstudio/assets/DejaVu-LICENSE.txt", destination)
     python_license = Path(sysconfig.get_path("stdlib")) / "LICENSE.txt"
     if not python_license.is_file():
         python_license = Path(sys.base_prefix) / "LICENSE.txt"
@@ -78,7 +80,7 @@ def notices(destination: Path):
         json.dump([dict(file=file, url=url, sha256=sha) for file, url, sha in FILES], file, indent=2)
     with (ROOT / "pyproject.toml").open("rb") as file:
         pending = list(tomllib.load(file)["project"]["dependencies"])
-    pending.append("pyinstaller")  # bootloader licence and exception
+    pending.extend(["PySide6", "pyinstaller"])  # bootloader licence and exception
     versions = {}
     while pending:
         req = Requirement(pending.pop())
@@ -136,8 +138,10 @@ def verify_archive(archive: Path):
         env = os.environ.copy()
         for key in ("PYTHONPATH", "PYTHONHOME", "TESSDATA_PREFIX", "OCRSTUDIO_MODELS", "LD_LIBRARY_PATH"):
             env.pop(key, None)
-        subprocess.run([str(exe), "--self-test", "--log-dir", str(target / "test-logs")],
-                       cwd=target, env=env, check=True, timeout=300)
+        for probe in ("--self-test", "--desktop-test"):
+            print(f"Testing relocated {exe.name} {probe}", flush=True)
+            subprocess.run([str(exe), probe, "--log-dir", str(target / "test-logs")],
+                           cwd=target, env=env, check=True, timeout=300)
 
 
 def main():
@@ -148,8 +152,6 @@ def main():
     folder = ROOT / "dist" / APP
     notices(folder / "licenses")
     shutil.copy2(ROOT / "docs/PORTABLE.md", folder / "CTI-ME.md")
-    if WINDOWS:
-        shutil.copy2(ROOT / "packaging/Spustit.cmd", folder)
     archive = make_archive(folder)
     verify_archive(archive)
     with archive.open("rb") as file:

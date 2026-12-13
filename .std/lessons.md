@@ -6,3 +6,5 @@
 
 - Dvě OCR čtení dokážou ve stejné částce zaměnit matematické mínus za typografickou pomlčku. Samotné porovnání délek změnu neodhalí. Chybný znak proto zůstane v přepisu, výřez umožní jeho ověření a poznámka v číselné buňce XLSX zachová původní čtení. [Dot QA](../docs/DOT_QA.md)
 - Komprese při rasterizaci PDF dokáže kolem čáry přidat kratší souběžné fragmenty. Slučujeme jen ty, které už kompletní čára pokrývá. Tento rozdíl mezi PNG a JPEG v PDF ověřuje přenosný test po rozbalení.
+- Přesun rámečků mezi zdrojem a narovnaným obrazem je rekurzivní až ke znakům. Ověřit i otočení o 90° na obě strany, jinak může celé slovo sedět a jednotlivé znaky ukazovat jinam.
+- Nahrazení výskytu nedokládá schválení celého řádku. Při hromadné opravě zachovat původní čtení a možnost ruční kontroly dalších znaků. V PDF testovat skutečné vykreslení anotace na již otočené a oříznuté stránce.
