@@ -1,6 +1,8 @@
 "use strict";
 
 const paths = {
+  save: '<path d="M5 3h12l4 4v13a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a2 2 0 0 1 2-2Z"/><path d="M7 3v6h9V3M7 21v-8h10v8"/>',
+  redo: '<path d="M15 4l5 5-5 5M20 9H9a6 6 0 0 0 0 12h6"/>',
   search: '<circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/>',
   pages:
     '<rect x="7" y="3" width="13" height="16" rx="1.5"/><path d="M4 6v14a2 2 0 0 0 2 2h11M10 8h7M10 12h4"/>',
@@ -92,6 +94,7 @@ const labels = {
   single: "Jedno čtení",
 };
 const titles = {
+  tables: ["grid", "Kontrola tabulek"],
   scan: ["pulse", "Průběh rozpoznání"],
   pdf: ["pages", "Sestavení a poznámky"],
   compare: ["compare", "Porovnání stránky"],
@@ -194,13 +197,17 @@ function addDoc(data, relative = "", sample = false) {
   if (!data?.id || !data.pages?.length) throw Error("Dokument nemá čitelné stránky.");
   data.relative = relative;
   data.sample = sample;
+  data.pending = new Map();
+  data.savedRev = data.revision;
+  data.savedPDF = "";
   if (!Array.isArray(data.results)) data.results = data.pages.map(() => null);
   docMap.set(data.id, data);
 }
 function setDoc(id) {
   if (!docMap.has(id)) return;
   state.id = id;
-  state.page = 0;
+  state.page = current().restored?.page ?? 0;
+  delete current().restored;
   state.line = null;
   state.region = null;
   state.zoom = 100;
@@ -225,6 +232,7 @@ function render() {
   renderHeader();
   $("#view").inert = !!state.busy && state.tab !== "scan";
   if (state.tab === "scan") renderScan();
+  if (state.tab === "tables") renderTables();
   if (state.tab === "pdf") renderPdf();
   if (state.tab === "compare") renderCompare();
   if (state.tab === "review") renderReview();
@@ -282,18 +290,18 @@ function zoom(delta) {
 }
 async function download() {
   const doc = current();
-  if (!doc || state.busy) return;
+  if (!doc || state.busy || !readyForOutput()) return;
   const ext = state.format;
   setBusy("Exportuji");
   try {
     const response = await request("export", { id: doc.id, format: ext });
     await saveFile(response, nameParts(doc.name)[0] + "." + ext);
-    announce("Export dokončen");
+    announce("Soubor je připravený k uložení.");
   } finally {
     setBusy("");
   }
 }
-const supported = /\.(pdf|jpe?g|png|tiff?|bmp|webp|docx|xlsx)$/i;
+const supported = /\.(pdf|jpe?g|png|tiff?|bmp|webp|docx|xlsx|ocrstudio)$/i;
 function closeDialog() {
   const d = $("#dialog");
   if (d.open) d.close();
@@ -349,7 +357,7 @@ function showDialog(kind) {
   } else {
     title = "Nápověda";
     body =
-      '<ul class="help-list"><li>Otevřete obrázek, PDF, DOCX nebo XLSX. Více souborů můžete přetáhnout na pracovní plochu.</li><li>Po rozpoznání vyberte řádek. Oba panely označí stejné místo a pod dokumentem uvidíte čtení a počet znaků.</li><li>V Kontrole najdete také řádky s jediným čtením. Shoda dvou metod sama o sobě nezaručuje správnost.</li><li>Dvojklikem upravíte řádek. Pravé tlačítko zobrazí akce podle místa a Ctrl+H hledá v dokumentu.</li><li>Na kartě Úpravy PDF přesuňte miniatury, přidejte dokumenty a poznámky. Dvojklik na stránku vloží komentář.</li><li>Alt+1 až Alt+5 přepíná porovnání, kontrolu, export, PDF a průběh OCR. Šipky nahoru a dolů procházejí vybrané řádky.</li></ul>';
+      '<ul class="help-list"><li>Otevřete obrázek, PDF, DOCX nebo XLSX. Více souborů můžete přetáhnout na pracovní plochu.</li><li>Po rozpoznání vyberte řádek. Oba panely označí stejné místo a pod dokumentem uvidíte čtení a počet znaků.</li><li>V Kontrole najdete také řádky s jediným čtením. Shoda dvou metod sama o sobě nezaručuje správnost.</li><li>Dvojklikem upravíte řádek. Pravé tlačítko zobrazí akce podle místa a Ctrl+H hledá v dokumentu.</li><li>Na kartě Tabulky můžete doplnit prázdné buňky. Tlačítko Znovu přečíst prověří výřez. Návrh můžete před schválením změnit.</li><li>Na kartě Úpravy PDF přesuňte miniatury, přidejte dokumenty a poznámky. Dvojklik na stránku vloží komentář.</li><li>Alt+1 až Alt+6 přepíná porovnání, kontrolu, export, PDF, průběh OCR a tabulky. Ctrl+S uloží projekt včetně rozpracovaných oprav. Ctrl+Z a Ctrl+Y vracejí a obnovují změny přepisu. Šipky nahoru a dolů procházejí vybrané řádky.</li></ul>';
   }
   $("#dialog-content").innerHTML =
     '<div class="dialog-head"><h2 id="dialog-title">' +
@@ -465,7 +473,48 @@ document.addEventListener("input", (event) => {
     $(".file-list").innerHTML = explorerTree();
   }
 });
+function gridKey(event) {
+  const cell = event.target.closest("[data-grid]");
+  if (event.key === "F2" || event.key === "Enter") {
+    event.preventDefault();
+    $("#cell-edit")?.focus();
+    return;
+  }
+  const [r, c] = cell.dataset.grid.split("/").map(Number);
+  const td = cell.parentElement;
+  const ref = {
+    ArrowLeft: [r, c - 1],
+    ArrowRight: [r, c + td.colSpan],
+    ArrowDown: [r + td.rowSpan, c],
+    ArrowUp: [r - 1, c],
+  }[event.key];
+  if (!ref) return;
+  event.preventDefault();
+  const table = result().tables[state.table];
+  const anchor = mergeMap(table).get(cellKey(...ref)) || ref;
+  const next = $('[data-grid="' + cellKey(...anchor) + '"]');
+  if (next) {
+    next.focus();
+    next.click();
+  }
+}
 document.addEventListener("keydown", (event) => {
+  if (!$("#dialog").open && (event.ctrlKey || event.metaKey) && !event.altKey) {
+    const key = event.key.toLowerCase();
+    const editing = event.target.closest("input,textarea,select");
+    if (key === "s" || (!editing && ["z", "y"].includes(key))) {
+      event.preventDefault();
+      if (state.busy || !current()) return;
+      const action = key === "s" ? "save-project" : key === "y" || event.shiftKey ? "redo" : "undo";
+      if (state.tab === "pdf" && action !== "save-project") {
+        if (action === "undo") actions["pdf-undo"]();
+      } else
+        Promise.resolve()
+          .then(actions[action])
+          .catch((e) => report(e.message));
+      return;
+    }
+  }
   if (event.key === "Escape" && !$("#context-menu").hidden) {
     $("#context-menu").hidden = true;
     return;
@@ -476,9 +525,9 @@ document.addEventListener("keydown", (event) => {
     return;
   }
   if ($("#dialog").open || event.target.closest("input,textarea,select") || state.busy) return;
-  if (event.altKey && ["1", "2", "3", "4", "5"].includes(event.key)) {
+  if (event.altKey && ["1", "2", "3", "4", "5", "6"].includes(event.key)) {
     event.preventDefault();
-    setTab(["compare", "review", "export", "pdf", "scan"][Number(event.key) - 1]);
+    setTab(["compare", "review", "export", "pdf", "scan", "tables"][Number(event.key) - 1]);
     return;
   }
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "o") {
@@ -486,7 +535,11 @@ document.addEventListener("keydown", (event) => {
     if (!state.busy) actions.open();
     return;
   }
-  if (event.key === "Escape") selectLine(null);
+  if (event.target.closest("[data-grid]")) return gridKey(event);
+  if (event.key === "Escape") {
+    if ($("#new-line[aria-pressed=true]")) $("#new-line").click();
+    else selectLine(null);
+  }
   if (!event.target.closest("[data-line]") || !["ArrowUp", "ArrowDown"].includes(event.key)) return;
   const lines = state.tab === "review" ? visibleLines() : result()?.lines || [];
   const i = lines.findIndex(

@@ -7,7 +7,8 @@ function risk(l) {
   return l.risk || (l.status === "agree" ? "low" : "medium");
 }
 function trackEdits() {
-  const dirty = [...docMap.values()].some((d) => d.edited || d.pdf?.changed);
+  const dirty = [...docMap.values()].some(isDirty);
+  projectButtons();
   document.title = (dirty ? "* " : "") + (current() ? current().name + " · " : "") + "OCR Studio";
 }
 function toolDialog(title, body) {
@@ -18,23 +19,40 @@ function toolDialog(title, body) {
   d.setAttribute("aria-labelledby", "dialog-title");
   if (!d.open) d.showModal();
 }
-async function saveChanges(changes) {
+async function saveChanges(changes, history = null) {
   const doc = current();
-  if (!doc || state.busy || !changes.length) return;
-  const snapshot = await json(
-    "edit",
-    { id: doc.id },
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ revision: doc.revision, changes }),
-    },
-  );
+  if (!doc || state.busy || (!history && !changes.length)) return;
+  if (doc.saving) throw Error("Předchozí oprava se ještě ukládá.");
+  doc.saving = true;
+  let snapshot;
+  try {
+    snapshot = await json(
+      "edit",
+      { id: doc.id },
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ revision: doc.revision, changes, history }),
+      },
+    );
+  } finally {
+    doc.saving = false;
+  }
+  for (const change of changes) {
+    const key = draftKey(change);
+    if (change.reset || doc.pending.get(key)?.text === change.text) doc.pending.delete(key);
+  }
+  if (history) doc.traces = {};
   const changed = new Set(changes.map((item) => item.page));
   Object.assign(doc, snapshot);
   doc.edited = doc.results.some((r) => r?.lines.some((l) => l.original));
   if (state.id === doc.id) {
-    if (changed.has(state.page) && state.filter === "issues" && state.tab === "review") {
+    if (
+      changed.has(state.page) &&
+      state.filter === "issues" &&
+      state.tab === "review" &&
+      !needsReview(currentLine() || {})
+    ) {
       const currentIndex = result().lines.indexOf(currentLine());
       const unresolved =
         result().lines.find((l, i) => i > currentIndex && needsReview(l)) ||
@@ -47,7 +65,7 @@ async function saveChanges(changes) {
   trackEdits();
 }
 function editBar(line) {
-  const input = esc(line.text);
+  const input = esc(current().pending.get(state.page + "/" + line.id)?.text ?? line.text);
   const proposal = line.suggestion || line.text;
   const original = line.original || line;
   const variants = [
@@ -62,7 +80,7 @@ function editBar(line) {
       <label for="line-edit">${needsReview(line) && line.text === proposal ? "Návrh" : "Výstup"}</label>
       <input id="line-edit" class="search" value="${input}" autocomplete="off" maxlength="16000"/>
       <button type="submit" class="button primary small">${icon("check")}Schválit</button>
-      ${line.original ? '<button type="button" class="button small" data-action="revert">Vrátit OCR</button>' : ""}
+      ${line.original ? '<button type="button" class="button small" data-action="revert">' + (line.source === "manual" ? "Odstranit doplnění" : "Vrátit OCR") + "</button>" : ""}
     </form>
     ${variants.length ? `<div class="choices">${variants.map((text) => `<button data-proposal="${esc(text)}" title="Převzít do pole pro úpravy">${text === proposal ? "Návrh" : "Alternativa"} · <b>${esc(text)}</b></button>`).join("")}</div>` : ""}`;
 }
@@ -131,7 +149,7 @@ function findMatches(doc, query) {
 }
 
 function findReplace() {
-  if (!current() || state.busy) return;
+  if (!current() || state.busy || !readyForOutput()) return;
   const doc = current();
   const count = doc.results.filter(Boolean).length;
   toolDialog(
@@ -193,30 +211,46 @@ function findReplace() {
   locate();
   query.focus();
 }
-async function saveFile(response, filename) {
+async function saveFile(response, filename, onSaved = null) {
   const url = URL.createObjectURL(await response.blob());
+  if (onSaved) pendingDownloads.set(url, onSaved);
   const a = document.createElement("a");
   a.href = url;
   a.download = filename;
   document.body.append(a);
   a.click();
   a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 60000);
+  setTimeout(() => {
+    pendingDownloads.delete(url);
+    URL.revokeObjectURL(url);
+  }, 300000);
 }
 function tableExports(doc) {
-  const tables = doc.results.flatMap((page, i) =>
-    (page?.tables || []).map((table, j) => ({ table, i, j })),
+  const tables = [];
+  const sheets = new Map();
+  doc.results.forEach((page, i) =>
+    page?.tables.forEach((table, j) => {
+      const name = page.sheet_name;
+      if (name && sheets.has(name)) {
+        sheets.get(name).rows += table.rows.length;
+        return;
+      }
+      const entry = { table, i, j, name, rows: table.rows.length };
+      tables.push(entry);
+      if (name) sheets.set(name, entry);
+    }),
   );
   if (!tables.length) return "";
   return `<section class="table-exports"><h3>Samostatné tabulky</h3>${tables
     .map(
-      ({ table, i, j }) =>
-        `<button class="table-export" data-sheet="${i}/${j}">${icon("grid")}<span>Strana ${i + 1} · tabulka ${j + 1}
-    <small>${table.rows.length} × ${table.x_edges.length - 1}${table.inferred ? " · bez linek" : ""} · ${esc(table.rows[0].filter(Boolean).join(" · ").slice(0, 90))}</small></span> XLSX ${icon("download")}</button>`,
+      ({ table, i, j, name, rows }) =>
+        `<button class="table-export" data-sheet="${i}/${j}">${icon("grid")}<span>${name ? "List · " + esc(name) : "Strana " + (i + 1) + " · tabulka " + (j + 1)}
+    <small>${rows} × ${table.x_edges.length - 1}${table.inferred ? " · bez linek" : ""} · ${esc(table.rows[0].filter(Boolean).join(" · ").slice(0, 90))}</small></span> XLSX ${icon("download")}</button>`,
     )
     .join("")}</section>`;
 }
 async function saveTable(page, table) {
+  if (!readyForOutput()) return;
   const doc = current();
   const response = await request("export", { id: doc.id, format: "xlsx", page, table });
   await saveFile(response, nameParts(doc.name)[0] + "-s" + (page + 1) + "-t" + (table + 1) + ".xlsx");
@@ -256,6 +290,7 @@ document.addEventListener("click", (e) => {
   const proposal = e.target.closest("[data-proposal]");
   if (proposal) {
     $("#line-edit").value = proposal.dataset.proposal;
+    $("#line-edit").dispatchEvent(new Event("input", { bubbles: true }));
     $("#line-edit").focus();
   }
   const sheet = e.target.closest("[data-sheet]");
@@ -277,7 +312,10 @@ document.addEventListener("contextmenu", (e) => {
     const l = currentLine();
     const items = [
       ["Upravit řádek", focusEdit],
-      ["Schválit přepis", () => saveChanges([{ page: state.page, line: l.id, text: l.text }])],
+      [
+        "Schválit přepis",
+        () => saveChanges([{ page: state.page, line: l.id, text: $("#line-edit").value }]),
+      ],
       ["Zkopírovat text", () => navigator.clipboard.writeText(l.text)],
       ["Najít a nahradit", findReplace],
     ];

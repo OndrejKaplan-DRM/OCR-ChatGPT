@@ -50,7 +50,7 @@ function renderHeader() {
     0,
   );
   trackEdits();
-  $(".review-tools").hidden = !doc || !["compare", "review"].includes(state.tab);
+  $(".review-tools").hidden = !doc || !["compare", "review", "tables"].includes(state.tab);
   $("[data-action=next-risk]").disabled = !count || !!state.busy;
   $$("[data-tab], [data-action=files], [data-action=find]").forEach((b) => (b.disabled = !!state.busy));
   $("#review-count").hidden = !count;
@@ -150,6 +150,23 @@ function renderDrawing(paper, r, page) {
     const box = normalizedBox(table.layout_box || table.box, w, h);
     if (!box) continue;
     const [x, y, bw, bh] = box;
+    if (table.merges?.length) {
+      const covered = new Set();
+      for (const [top, left, bottom, right] of table.merges) {
+        for (let r = top; r <= bottom; r++)
+          for (let c = left; c <= right; c++) if (r !== top || c !== left) covered.add(r + "/" + c);
+      }
+      table.cells.forEach((row, r) =>
+        row.forEach((cell, c) => {
+          if (covered.has(r + "/" + c)) return;
+          const [left, top, right, bottom] = cell.box;
+          tableGroup.append(
+            svgTag("rect", { x: left, y: top, width: right - left, height: bottom - top }),
+          );
+        }),
+      );
+      continue;
+    }
     tableGroup.append(svgTag("rect", { x, y, width: bw, height: bh }));
     for (const val of table.x_edges || [])
       if (Number.isFinite(val) && val > x && val < x + bw)
@@ -300,7 +317,10 @@ function renderCompare() {
         "Rozpoznat stránku",
       ),
     );
-  if (r) synchronizeScroll(left, right, r, page);
+  if (r) {
+    synchronizeScroll(left, right, r, page);
+    bindAreaSelection(left, page);
+  }
 }
 // Keep the centre of the viewed source area in the comparison pane after deskew.
 function synchronizeScroll(left, right, r, page) {

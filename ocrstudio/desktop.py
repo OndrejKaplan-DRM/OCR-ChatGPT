@@ -1,5 +1,6 @@
 """Desktop shell for the same local-only application used by the headless tests."""
 
+import json
 import os
 import sys
 import threading
@@ -66,7 +67,7 @@ def run_desktop(server: StudioServer, smoke=False):
         filename = Path(item.suggestedFileName()).name
         suffix = Path(filename).suffix
         if smoke:
-            target = Path(directory.name) / "probe.docx"
+            target = Path(directory.name) / ("probe" + suffix)
         else:
             target, _ = QFileDialog.getSaveFileName(window, "Uložit výstup", filename, f"Soubor (*{suffix})")
         if not target:
@@ -75,16 +76,40 @@ def run_desktop(server: StudioServer, smoke=False):
         path = Path(target)
         item.setDownloadDirectory(str(path.parent))
         item.setDownloadFileName(path.name)
+
         def finished():
-            if smoke:
+            if smoke and suffix == ".docx":
                 from docx import Document
                 try:
                     valid = bool(Document(path).tables)
                 except Exception:
                     valid = False
-                app.exit(0 if valid else 4)
+                if not valid:
+                    app.exit(4)
+                    return
+                QTimer.singleShot(100, lambda: page.runJavaScript(
+                    "setTab('tables');saveProject();document.querySelector('#commit-project').click();"))
+            elif item.state().name == "DownloadCompleted":
+                key = json.dumps(item.url().toString())
+                page.runJavaScript(f"window.downloadComplete?.({key})")
+                if smoke:
+                    from .project import open_project
+                    try:
+                        documents, _ = open_project(path.read_bytes())
+                        if not documents[0].results[0]["tables"]:
+                            app.exit(5)
+                            return
+                    except Exception:
+                        app.exit(5)
+                        return
+                    page.runJavaScript(
+                        "Boolean(current().project && !isDirty(current()) && document.querySelector('#cell-edit'))",
+                        lambda valid: app.exit(0 if valid else 6))
             elif item.state().name == "DownloadInterrupted":
-                QMessageBox.warning(window, "Uložení selhalo", item.interruptReasonString())
+                if smoke:
+                    app.exit(7)
+                else:
+                    QMessageBox.warning(window, "Uložení selhalo", item.interruptReasonString())
 
         item.isFinishedChanged.connect(finished)
         item.accept()

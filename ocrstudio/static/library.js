@@ -15,12 +15,14 @@ async function importFiles(files, folder = false) {
     for (const [i, file] of valid.entries()) {
       setBusy("Otevírám " + (i + 1) + " / " + valid.length);
       try {
+        const project = /\.ocrstudio$/i.test(file.name);
         const data = await json(
-          "import",
+          project ? "project/open" : "import",
           { filename: file.name },
           { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: file },
         );
         addDoc(data, file.webkitRelativePath || "");
+        if (project) restoreProject(data);
         added.push(data.id);
       } catch (e) {
         errors.push(file.name + " – " + e.message);
@@ -105,8 +107,7 @@ async function closeDoc(id) {
       "Dokument je použitý v rozpracované sestavě PDF. Nejprve dokončete nebo zavřete sestavu.",
     );
   }
-  if ((doc.edited || doc.pdf?.changed) && !confirm("Zavřít dokument a zahodit jeho pracovní úpravy?"))
-    return;
+  if (isDirty(doc) && !confirm("Zavřít dokument a zahodit jeho pracovní úpravy?")) return;
   await json("forget", { id }, { method: "POST" });
   docMap.delete(id);
   trackEdits();

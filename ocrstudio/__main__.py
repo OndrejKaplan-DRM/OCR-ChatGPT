@@ -89,8 +89,18 @@ def self_test():
     ]), dict(id=session.id, index=0)], library.get)
     if len(Source(combined).pages) != 2:
         raise RuntimeError("Chyba sestavení PDF.")
+    from .project import open_project, save_project
+    from .recheck import reread
+    session.update(pages)
+    restored, _ = open_project(save_project(session, dict(revision=1), library.get))
+    line = next(l for l in restored[0].results[0]["lines"] if "Dodací list" in l["text"])
+    retry = reread(restored[0].source.render(0), page, dict(line=line["id"], second=False))
+    if not retry["variants"] or restored[0].results[0]["tables"][0]["rows"] != page["tables"][0]["rows"]:
+        raise RuntimeError("Chyba obnovení projektu nebo lokálního čtení.")
+    print("OK restored project, table and local OCR.")
     for asset in ("index.html", "app.js", "views.js", "inspector.js", "library.js",
-                  "review.js", "scan.js", "pdf.js", "style.css", "studio.css"):
+                  "review.js", "scan.js", "pdf.js", "style.css", "studio.css",
+                  "project.js", "tables.js", "areas.js", "workspace.css"):
         if not (ROOT / "static" / asset).is_file():
             raise RuntimeError(f"Chybí rozhraní {asset}")
     print(f"OK PDF, {', '.join(page['engines'])}, {len(page['lines'])} řádků, tabulka, TXT/JSON/DOCX/XLSX a UI.")

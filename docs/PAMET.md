@@ -10,6 +10,13 @@ OCR Studio od 0.2.0 běží v samostatném okně Qt. Pro automatické testy zůs
 
 Před změnou otevři [výtah deníku](../.std/digest.md) a [ověřené lekce](../.std/lessons.md). README obsahuje adresářovou mapu, spuštění a příkazy k ověření. Před závěrem porovnej výsledky se stejnou sadou, verzí motoru, modelem, jazykem a nastavením. Do deníku zaznamenej chybu, důkaz a podmínku, při které má smysl pokus opakovat. Deník ukládá výsledky měření bez přepisů soukromých dokumentů.
 
+## Rozhodnutí pro verzi 0.3.0
+
+- [Revize, zdroje a kontrolní vstupy](REVIZE-0.3.md) obsahuje porovnání s předchozím vydáním. Každý další import a export zkoušejte i přes uložení projektu. Rozlišujte fyzickou stranu náhledu od logického listu Excelu.
+- Formát `ocrstudio-1` ukládá jeden aktivní dokument, u Office jeho náhled s přesnými přepisy. Obsahuje i původní hodnoty. Uložení označíme za dokončené až po potvrzení zápisu z Qt. Rozpracované opravy zůstávají ke kontrole. Výběrové čtení je bez zápisu.
+- Geometrii nového řádku ukládáme v souřadnicích zdroje i narovnaného výstupu. Doplnění buňky je vratná změna stejně jako oprava původního textu. Při posuzování shody nadále hlídat vynechané oblasti a společné chyby motorů.
+- V dalších testech upřednostnit chybějící okraj řádku, dvě tabulky vedle sebe, přeházené sloupce a fotografie se zakřivením. Předlohy od Dot a vlastní projekty držet mimo git.
+
 ## Rozhodnutí pro verzi 0.2.0
 
 - Editor pracuje s revizí dokumentu. Schválení je samostatný úkon, hromadná náhrada ponechá řádky ke kontrole. V `original` je první přepis, v `suggestion` návrh. Po úpravě se musí obnovit také vazby odstavců a buněk. Opakované OCR nahradí ruční opravy až po potvrzení.
@@ -44,7 +51,7 @@ U počtu znaků je důležitý způsob zarovnání řádků a zacházení s meze
 
 1. **S1, první kontrolní pracoviště.** Otevření souboru → rozpoznání → výběr nejistého řádku → ověření na zdroji → export. Zvlášť ověřit použitelnost balíčku na Windows bez vývojářského prostředí.
 2. **S2, reprodukovatelná přesnost.** Získat reprezentativní sadu nenarušenou laděním, ručně ji přepsat včetně dvojí kontroly čísel. Držet strany stejného dokumentu pohromadě při dělení na ladicí a ověřovací sady. Měřit každý typ podkladu, včetně selhání a časů. O publikačním cíli 99,9 % rozhodnout až podle této sady a intervalu nejistoty se vzorkováním po dokumentech.
-3. **Další rozšíření.** Na základě konkrétních selhání vybrat ruční opravu geometrie, více tabulek bez linek na jedné stránce, složitější členění odstavců či obrázkové oblasti. Před převzetím dalšího motoru změřit přírůstek v zachycených chybách a čas na běžném CPU. Pro Word/Excel sledovat i výsledek po znovuotevření souboru a zachování obsahu a polohy buněk.
+3. **Další rozšíření.** Na základě konkrétních selhání vybrat ruční opravu geometrie, dvě tabulky vedle sebe, složitější členění odstavců či obrázkové oblasti. Před převzetím dalšího motoru změřit přírůstek v zachycených chybách a čas na běžném CPU. Pro Word/Excel sledovat i výsledek po znovuotevření souboru a zachování obsahu a polohy buněk.
 
 ## Poznatky z dalších repozitářů
 

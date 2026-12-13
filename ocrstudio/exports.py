@@ -25,7 +25,8 @@ def _xml_text(text):
 
 
 def _paragraph_text(block, by_id):
-    return " ".join(by_id[i]["text"] for i in block["line_ids"])
+    return "".join(by_id[key].get("prefix", " " if i else "") + by_id[key]["text"]
+                   for i, key in enumerate(block["line_ids"]))
 
 
 def _cell_rows(table, by_id):
@@ -106,7 +107,7 @@ class Typography:
             fmt.left_indent = Pt(min(185, max(0, (_box(lines[0])[0] - self.left) * self.scale)))
         paragraph.alignment = WD_ALIGN_PARAGRAPH.LEFT
         for i, line in enumerate(lines):
-            text = (" " if i else "") + line["text"]
+            text = line.get("prefix", " " if i else "") + line["text"]
             run = paragraph.add_run(_xml_text(text))
             run.font.size = Pt(size)
             run.bold = ratio > 1.38
@@ -148,12 +149,14 @@ def _word(pages, stream):
                     cell.width = width
                     source = table["cells"][r][c]
                     lines = [style.by_id[k] for k in source["line_ids"]]
-                    if source.get("native"):
+                    if source.get("native") and data[r][c]:
                         cell.text = _xml_text(data[r][c])
                     else:
                         style.format(cell.paragraphs[0], lines, in_cell=True)
                     _shade(cell._tc.get_or_add_tcPr(), _color(lines))
                 row._tr.get_or_add_trPr().append(OxmlElement("w:cantSplit"))
+            for r, c, bottom, right in table.get("merges", []):
+                grid.cell(r, c).merge(grid.cell(bottom, right))
     document.save(stream)
 
 
@@ -209,17 +212,27 @@ def _excel(pages, stream):
     book = Workbook()
     rule = Side(style="thin", color="C5CAD0")
     border = Border(top=rule, bottom=rule, left=rule, right=rule)
+    previous_name = None
     for i, page in enumerate(pages):
-        sheet = book.active if i == 0 else book.create_sheet()
-        sheet.title = page.get("sheet_name") or f"Strana {i + 1}"
-        at = 1
-        widths = {}
+        name = page.get("sheet_name")
+        # A long spreadsheet is paginated for display only. Do not lose cell
+        # addresses or interpret row 35 as a new header on the second page.
+        if not name or previous_name != name or not page.get("sheet_offset"):
+            sheet = book.active if i == 0 else book.create_sheet()
+            sheet.title = name or f"Strana {i + 1}"
+            widths = {}
+            headers = {}
+        previous_name = name
+        at = page.get("sheet_offset", 0) + 1 if len(pages) > 1 else 1
         by_id = {line["id"]: line for line in page["lines"]}
         for block, data in _page_blocks(page):
             rows = data if block["type"] == "table" else [[data]]
             is_table = block["type"] == "table"
             if is_table:
                 table = page["tables"][block["table_index"]]
+                start = at
+                if at == 1 or not name:
+                    headers = dict(enumerate(rows[0], 1))
                 xs, ys = table["x_edges"], table.get("y_edges")
                 span = max(1, xs[-1] - xs[0])
                 for col, (a, b) in enumerate(zip(xs, xs[1:]), 1):
@@ -231,8 +244,9 @@ def _excel(pages, stream):
                     cell = sheet.cell(at, col)
                     if is_table:
                         grid = page["tables"][block["table_index"]]["cells"]
-                        evidence = [by_id[i] for i in grid[row_idx][col - 1]["line_ids"]]
-                        _excel_value(cell, value, True, rows[0][col - 1], evidence)
+                        source = grid[row_idx][col - 1]
+                        evidence = [by_id[i] for i in source["line_ids"]]
+                        _excel_value(cell, value, not source.get("explicit_text"), headers.get(col, ""), evidence)
                     else:
                         evidence = [by_id[key] for key in block["line_ids"]]
                         _excel_value(cell, value, evidence=evidence)
@@ -246,6 +260,10 @@ def _excel(pages, stream):
                     if n > 1:
                         sheet.merge_cells(start_row=at, end_row=at, start_column=1, end_column=n)
                 at += 1
+            if is_table:
+                for r, c, bottom, right in table.get("merges", []):
+                    sheet.merge_cells(start_row=start+r, start_column=c+1,
+                                      end_row=start+bottom, end_column=right+1)
             at += 1
         for col, width in widths.items():
             sheet.column_dimensions[get_column_letter(col)].width = width

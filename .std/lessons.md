@@ -1,5 +1,9 @@
 # Ověřené lekce
 
+- Sloučenou buňku Wordu poznat podle totožnosti XML prvku. Stejná částka ve dvou samostatných buňkách musí zůstat dvakrát. Další kontrola vkládá sloučení přes obvyklý konec strany a porovnává adresy po otevření exportu. [Kontroly verze 0.3](../tests/test_workspace.py)
+- Uložení projektu ověřit až po dokončení zápisu Qt, včetně načtení uloženého souboru. Vyřazené stránky v předloze zůstávají. Projekt uložený bez šifrování patří do soukromé složky.
+- Text, který všechny motory vynechaly, nelze zkontrolovat ze seznamu neshod. Ověřit i výběr výřezu v předloze, ruční doplnění a vrácení změny. Vždy po změně ovládacích prvků testovat také výšku obou záhlaví. [Test rozhraní](../scripts/check_ui.py)
+
 - [Falešná čísla u mobilních PDF] Kontrolovat celá pole i chybějící čísla. Na šesti dokumentech v PDF-boy označila druhá segmentace téhož motoru 26 z 27 falešných čísel. [Záznam a podmínky](https://github.com/OndrejKaplan-DRM/PDF-boy/blob/0f4f1153a736aa22cbd0bd9e910cc3610764b174/.std/lessons.md)
 - [Struktura tabulek] Měřit správnost adresy a obsahu buňky. V PDF-boy 47 z 48 tabulek mělo správný tvar, obsah seděl v 1 828 z 1 956 buněk. [Výsledky](https://github.com/OndrejKaplan-DRM/PDF-boy/blob/0f4f1153a736aa22cbd0bd9e910cc3610764b174/docs/PREVOD_MERENI.md)
 - [Dostupnost akcí] Ověřovat úkolem najít Export a otevřít předlohu. V PDF-boy uživatel po schválení snímku nedokázal najít funkce schované za ikonami. [Záznam z použití](https://github.com/OndrejKaplan-DRM/PDF-boy/blob/0f4f1153a736aa22cbd0bd9e910cc3610764b174/TODO.md)

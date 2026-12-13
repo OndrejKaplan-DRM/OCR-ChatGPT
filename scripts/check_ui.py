@@ -44,7 +44,29 @@ def exercise(page, tmp, captures):
 
     try:
         page.wait_for_selector(".output .line-box")
+        for width, height in ((820,600), (1024,768), (1360,900)):
+            page.set_viewport_size(dict(width=width, height=height))
+            left = page.locator(".source .paper").bounding_box()
+            right = page.locator(".output .paper").bounding_box()
+            assert abs(left["y"] - right["y"]) <= 1 and abs(left["width"] - right["width"]) <= 1
+            assert page.evaluate("document.body.scrollWidth <= window.innerWidth")
+        print("Source and result aligned at 820, 1024 and 1360 px OK",flush=True)
         capture("porovnani")
+        page.click("#new-line")
+        paper = page.locator(".source .paper").bounding_box()
+        x, y = paper["x"], paper["y"]
+        page.mouse.move(x+18,y+20)
+        page.mouse.down()
+        page.mouse.move(x+320,y+80,steps=6)
+        page.mouse.up()
+        page.wait_for_selector("#insert-row + .reread-list .reread-variant",timeout=30000)
+        page.fill("#area-text","Doplněný řádek")
+        page.select_option("#insert-at","0")
+        page.click("#insert-row [type=submit]")
+        page.wait_for_selector(".output .line-box[title='Doplněný řádek']")
+        action("undo")
+        page.wait_for_selector(".output .line-box[title='Doplněný řádek']",state="detached")
+        print("Source selection, local OCR and missing line insertion OK",flush=True)
         line = page.locator(".output .line-box").first
         line.click(button="right")
         page.click("#context-menu button")
@@ -56,6 +78,22 @@ def exercise(page, tmp, captures):
         page.wait_for_selector(".line-box.approved", state="detached")
         line.dblclick()
         assert page.locator("#line-edit").evaluate("i=>i===document.activeElement")
+        original = page.input_value("#line-edit")
+        page.click("#edit-form [data-recheck]")
+        page.wait_for_selector(".reread-variant", timeout=30000)
+        assert page.input_value("#line-edit") == original
+        assert not page.locator(".line-box.approved").count()
+        tab("tables")
+        page.wait_for_selector(".cell-crop[data-ready]")
+        page.locator("[data-grid='1/1']").click()
+        capture("tabulky")
+        page.click(".cell-form [data-recheck]")
+        page.wait_for_selector(".reread-variant",timeout=30000)
+        page.locator(".reread-variant").first.click()
+        assert page.input_value("#cell-edit").strip()
+        if page.is_visible("#pending"):
+            action("pending-drop")
+        print("Read-only row and cell OCR, proposal selection OK", flush=True)
         tab("review")
         page.locator(".review-row").first.click()
         capture("kontrola")
@@ -80,6 +118,11 @@ def exercise(page, tmp, captures):
         assert "1 / 3" in page.inner_text("#matches")
         page.click("#replace-all")
         page.wait_for_selector("#dialog", state="hidden")
+        action("undo")
+        page.wait_for_selector("[data-action=redo]:enabled")
+        assert page.locator("#review-count").text_content() == "0"
+        action("redo")
+        page.wait_for_function("() => document.querySelector('#review-count').textContent==='2'")
         tab("export")
         text = "\n".join(p.text for p in Document(save("[data-action=download]")).paragraphs)
         assert text.count("Výdej") == 3 and "00123" in text
@@ -87,8 +130,29 @@ def exercise(page, tmp, captures):
         book = Workbook()
         book.active.append(["Kód", "Text"])
         book.active.append(["00123", "=2+3"])
+        book.active.append(["007", None])
+        book.active.append(["Součet", None])
+        book.active.merge_cells("A4:B4")
         book.save(xlsx)
         upload(xlsx)
+        tab("tables")
+        assert page.locator(".sheet-grid td[colspan='2']").count()==1
+        page.locator("[data-grid='2/0']").click()
+        page.keyboard.press("ArrowRight")
+        page.keyboard.press("F2")
+        assert page.locator("#cell-edit").evaluate("i=>i===document.activeElement")
+        page.fill("#cell-edit","Nová položka")
+        tab("export")
+        action("pending-show")
+        assert page.input_value("#cell-edit")=="Nová položka"
+        page.press("#cell-edit","Enter")
+        page.wait_for_selector(".sheet-entry:text-is('Nová položka')")
+        page.keyboard.press("Control+z")
+        page.wait_for_selector("[data-grid='2/1'].blank")
+        page.keyboard.press("Control+y")
+        page.wait_for_selector(".sheet-entry:text-is('Nová položka')")
+        assert load_workbook(save("#save-sheet")).active["B3"].value=="Nová položka"
+        print("Merged grid, keyboard navigation, empty cell, undo/redo and export OK",flush=True)
         tab("export")
         assert page.is_checked("input[value=xlsx]")
         sheet = load_workbook(save("[data-sheet]")).active
@@ -129,6 +193,20 @@ def exercise(page, tmp, captures):
         assert len(result.pages) == 5 and result.pages[0].rotation == 90
         assert "First sheet" in result.pages[0].extract_text()
         assert [a.get_object()["/Subtype"] for a in result.pages[2].annotations] == ["/Text","/Highlight"]
+        page.keyboard.press("Control+s")
+        assembly = save("#commit-project")
+        assert assembly.suffix == ".ocrstudio"
+        before = page.locator(".pdf-thumb").count()
+        action("pdf-reset")
+        page.wait_for_function("() => document.querySelectorAll('.pdf-thumb').length===2")
+        page.set_input_files("#file-picker", assembly)
+        page.wait_for_selector(".compare")
+        tab("pdf")
+        assert page.locator(".pdf-thumb").count() == before
+        assert page.locator(".note-row").count() == 2
+        result = PdfReader(save("[data-action=pdf-save]"))
+        assert len(result.pages[2].annotations) == 2
+        print("Saved project restored PDF draft, page order, embedded page and marks OK", flush=True)
         action("pdf-open")
         page.wait_for_selector(".compare")
         assert "5" in page.inner_text("#page-status")
@@ -146,6 +224,19 @@ def exercise(page, tmp, captures):
         page.click("#finish-scan")
         page.wait_for_selector(".output .line-box")
         capture("vysledek")
+        page.locator(".output .line-box").first.dblclick()
+        page.fill("#line-edit", "Přepis z rozepsaného řádku")
+        tab("export")
+        page.click("#pending [data-action=pending-show]")
+        assert page.input_value("#line-edit") == "Přepis z rozepsaného řádku"
+        page.keyboard.press("Control+s")
+        project = save("#commit-project")
+        page.set_input_files("#file-picker",project)
+        page.wait_for_function("() => current()?.project && !state.busy && !current().sample")
+        tab("review")
+        page.locator(".review-row", has_text="Přepis z rozepsaného řádku").first.click()
+        assert page.input_value("#line-edit") == "Přepis z rozepsaného řádku"
+        print("Pending input saved without false approval, reopened as review OK", flush=True)
         assert not errors, errors
         print("OCR, recorded symbols, playback, comparison OK", flush=True)
     except Exception:

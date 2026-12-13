@@ -239,7 +239,9 @@ def _make_line(observation, peers, engine_count, ambiguous=False, secondary_only
     local_candidate = None
     for retry in retries:
         if retry["text"] != text:
-            reasons.append("Čtení po místním narovnání se liší. Zkontrolujte výřez.")
+            warning = "Čtení po místním narovnání se liší. Zkontrolujte výřez."
+            if warning not in reasons:
+                reasons.append(warning)
             if retry["confidence"] >= .8 and (
                 retry["text"] == alternative or retry["confidence"] > (confidence or 0) + .08
             ):
@@ -457,10 +459,14 @@ def _remaining_regions(image, lines, tables):
     return regions
 
 
-def _unruled_table(lines, width, height):
-    """Infer a rectangular data grid only with repeated, separated alignment stops."""
+def _unruled_tables(lines, width, height, existing):
+    """Keep distinct vertical bands and never guess a grid over an existing one."""
+    def overlaps(a, b):
+        return _overlap(a[0], a[2], b[0], b[2]) and _overlap(a[1], a[3], b[1], b[3])
+
+    lines = [line for line in lines if not any(overlaps(line["box"], t["box"]) for t in existing)]
     if len(lines) < 8:
-        return None
+        return []
     h = max(4, median(_height(l["box"]) for l in lines))
     rows = []
     for line in sorted(lines, key=lambda l: (l["box"][1] + l["box"][3])):
@@ -478,7 +484,16 @@ def _unruled_table(lines, width, height):
         if len(row) >= 2:
             band.append((y, row))
     candidates.append(band)
-    band = max(candidates, key=len)
+    found = []
+    for band in candidates:
+        grid = _infer_band(band, h, width, height)
+        if grid and not any(overlaps(grid["box"], t["box"]) for t in existing):
+            found.append(grid)
+    return found
+
+
+def _infer_band(band, h, width, height):
+    """Infer a rectangular data grid only with repeated, separated alignment stops."""
     if len(band) < 3 or len(band) > 250:
         return None
     master = max((row for _, row in band), key=len)
@@ -522,11 +537,13 @@ def _analyze_frame(image, recognition):
     primary = _observations(recognition["primary"], tables)
     secondary = _observations(recognition["secondary"], tables)
     lines = _reconcile(primary, secondary, len(recognition["engines"]))
-    if not tables and not issues:
-        inferred = _unruled_table(lines, image.width, image.height)
+    if not issues:
+        inferred = _unruled_tables(lines, image.width, image.height, tables)
         if inferred:
-            tables.append(inferred)
-            issues.append("Tabulka bez linek byla odhadnuta podle rozestupů. Ověřte přiřazení buněk.")
+            tables = sorted(tables + inferred, key=lambda t: (t["box"][1], t["box"][0]))
+            issues.append("Tabulky bez linek vycházejí z rozestupů. Ověřte přiřazení hodnot a prázdné buňky.")
+            if len(tables) > 15:
+                issues.append("Neobvykle vysoký počet tabulek. Zkontrolujte rozdělení stránky.")
     height = median([_height(l["box"]) for l in lines] or [12])
     cell_lines = defaultdict(list)
     flow = []

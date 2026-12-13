@@ -217,6 +217,8 @@ async function scanPage(doc, index, options, replace) {
       if (event.result) {
         doc.results[index] = event.result;
         doc.revision = event.revision;
+        doc.can_undo = event.can_undo;
+        doc.can_redo = event.can_redo;
         complete = true;
         continue;
       }
@@ -231,7 +233,7 @@ async function scanPage(doc, index, options, replace) {
 }
 async function recognize(all = false) {
   const doc = current();
-  if (!doc || state.busy) return;
+  if (!doc || state.busy || !readyForOutput()) return;
   const origin = state.tab;
   const pages = all ? doc.pages.map((_, i) => i).filter((i) => !doc.results[i]) : [state.page];
   const replace = pages.some(

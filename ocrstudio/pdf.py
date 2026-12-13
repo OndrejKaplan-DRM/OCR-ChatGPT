@@ -74,6 +74,7 @@ def compose_pdf(specs, lookup):
         raise DocumentError(f"Zvolte 1 až {MAX_PAGES} stran pro výsledné PDF.")
     writer = PdfWriter()
     readers = {}
+    seen = set()
     for spec in specs:
         if not isinstance(spec, dict) or not isinstance(spec.get("id"), str):
             raise DocumentError("Chybí zdroj stránky.")
@@ -89,8 +90,10 @@ def compose_pdf(specs, lookup):
             if doc.id not in readers:
                 readers[doc.id] = PdfReader(io.BytesIO(source.data))
             reader = readers[doc.id]
-            # Allow the same source page twice with independent comments.
-            writer.reset_translation(reader)
+            # Share fonts/resources across pages but isolate repeated annotations.
+            if (doc.id, index) in seen:
+                writer.reset_translation(reader)
+            seen.add((doc.id, index))
             page = writer.add_page(reader.pages[index])
         else:
             stream = io.BytesIO()

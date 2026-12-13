@@ -87,7 +87,7 @@ jobs:
 
           docs="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs"
           cat > "$RUNNER_TEMP/ocr-release-notes.md" <<EOF
-          Přenosné OCR Studio pro Windows a Linux x64. Rozbalte celý archiv. Ve Windows spusťte OCR-Studio.exe. Vlastní okno, časová osa OCR, ruční kontrola a Ctrl+H, sestavení PDF s poznámkami, vstup i export DOCX/XLSX a samostatné tabulky. [Změny a omezení]($docs/REVIZE-0.2.md)
+          Přenosné OCR Studio pro Windows a Linux x64. Rozbalte celý archiv. Ve Windows spusťte OCR-Studio.exe. Nová karta Tabulky, doplnění vynechaného řádku, další čtení výřezu, vrácení oprav a zachování sloučených buněk Office. Ctrl+S uloží nešifrovaný projekt včetně celé předlohy. [Změny, výsledky a omezení]($docs/REVIZE-0.3.md)
 
           Přesnost 99,9 % zůstává cílem. Při kontrole částek, identifikátorů a přiřazení buněk porovnejte výstup s předlohou. [Naměřená přesnost]($docs/MERENI.md) · [Ověření na skutečných dokumentech]($docs/REALNY_VZOREK.md) · [Spuštění a kontrolní součet]($docs/PORTABLE.md)
           EOF

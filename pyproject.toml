@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ocrstudio"
-version = "0.2.0"
+version = "0.3.0"
 description = "Local Czech/English OCR with independent readings, geometry and review"
 requires-python = ">=3.11,<3.15"
 dependencies = [

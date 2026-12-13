@@ -7,6 +7,7 @@
     <link rel="icon" href="/static/mark.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/static/style.css" />
     <link rel="stylesheet" href="/static/studio.css" />
+    <link rel="stylesheet" href="/static/workspace.css" />
     <title>OCR Studio</title>
     <script defer src="/static/app.js"></script>
     <script defer src="/static/views.js"></script>
@@ -15,6 +16,9 @@
     <script defer src="/static/review.js"></script>
     <script defer src="/static/scan.js"></script>
     <script defer src="/static/pdf.js"></script>
+    <script defer src="/static/project.js"></script>
+    <script defer src="/static/tables.js"></script>
+    <script defer src="/static/areas.js"></script>
   </head>
   <body>
     <a class="skip" href="#workspace">Přejít na dokument</a>
@@ -28,6 +32,7 @@
         <button data-tab="review">
           <i data-icon="scan"></i>Kontrola<span class="tab-count" id="review-count" hidden></span>
         </button>
+        <button data-tab="tables" title="Tabulky (Alt+6)"><i data-icon="grid"></i>Tabulky</button>
         <button data-tab="pdf"><i data-icon="pages"></i>Úpravy PDF</button>
         <button data-tab="export"><i data-icon="export"></i>Export</button>
       </nav>
@@ -93,6 +98,14 @@
             <div id="doc-meta" class="doc-meta"></div>
           </div>
           <div class="context-actions">
+            <button
+              class="button"
+              data-action="save-project"
+              title="Uložit rozpracovaný projekt (Ctrl+S)"
+              aria-label="Uložit projekt"
+            >
+              <i data-icon="save"></i><span>Uložit projekt</span>
+            </button>
             <button class="button" data-action="open"><i data-icon="folderOpen"></i>Otevřít</button>
             <button class="button primary" id="recognize" data-action="recognize" disabled>
               <i data-icon="scan"></i>Rozpoznat
@@ -108,6 +121,12 @@
           </div>
         </section>
         <div id="alert" role="status" hidden></div>
+        <div id="pending" hidden>
+          <strong id="pending-status"></strong>
+          <button data-action="pending-show">Přejít k úpravě</button>
+          <button data-action="pending-apply">Zařadit ke kontrole</button>
+          <button data-action="pending-drop">Zahodit</button>
+        </div>
         <section class="surface" id="surface" aria-label="Porovnání dokumentu">
           <div class="surface-head">
             <div class="view-title">
@@ -115,6 +134,23 @@
               <h2 id="view-title">Porovnání stránky</h2>
             </div>
             <div class="review-tools">
+              <button
+                class="icon"
+                data-action="undo"
+                title="Vrátit změnu přepisu (Ctrl+Z)"
+                aria-label="Vrátit změnu přepisu"
+              >
+                <i data-icon="undo"></i>
+              </button>
+              <button
+                class="icon"
+                data-action="redo"
+                title="Znovu provést změnu (Ctrl+Y)"
+                aria-label="Znovu provést změnu"
+              >
+                <i data-icon="redo"></i>
+              </button>
+              <span class="tool-divider"></span>
               <button class="button small" data-action="find" title="Ctrl+H">
                 <i data-icon="search"></i>Najít a nahradit
               </button>
@@ -183,7 +219,7 @@
     <input
       id="file-picker"
       type="file"
-      accept=".png,.jpg,.jpeg,.pdf,.tif,.tiff,.bmp,.webp,.docx,.xlsx"
+      accept=".png,.jpg,.jpeg,.pdf,.tif,.tiff,.bmp,.webp,.docx,.xlsx,.ocrstudio"
       multiple
       hidden
     />

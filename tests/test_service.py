@@ -38,6 +38,21 @@ class ServiceTests(unittest.TestCase):
         self.assertIn("Dodací list", " ".join(p.text for p in document.paragraphs))
         self.assertGreater(len(document.tables), 0)
 
+    def test_select_whole_worksheet_from_second_preview_page(self):
+        from openpyxl import Workbook, load_workbook
+        book = Workbook()
+        for i in range(1, 86):
+            book.active.append([str(i).zfill(4), i+.25])
+        book.create_sheet("Other").append(["Nesdílet"])
+        stream = io.BytesIO()
+        book.save(stream)
+        info = json.loads(self.fetch("/api/import?filename=long.xlsx", stream.getvalue()))
+        path = "/api/export?format=xlsx&page=1&table=0&id=" + info["id"]
+        loaded = load_workbook(io.BytesIO(self.fetch(path)))
+        self.assertEqual(len(loaded.worksheets), 1)
+        self.assertEqual(loaded.active["A1"].value, "0001")
+        self.assertEqual(loaded.active["B85"].value, 85.25)
+
     def test_import_failed_recognition_does_not_create_export_and_close_reclaims_document(self):
         data = io.BytesIO()
         Image.new("RGB", (20, 20)).save(data, "BMP")
@@ -83,6 +98,13 @@ class ServiceTests(unittest.TestCase):
                 self.fetch(endpoint, body)
             self.assertEqual(err.exception.code, 409)
         self.assertEqual(self.fetch("/api/export?id=" + info["id"]), b"Potvrzeno")
+        self.assertTrue(saved["can_undo"])
+        after = json.loads(self.fetch(path, b'{"revision":1,"history":"undo"}'))
+        self.assertEqual(after["results"][0]["lines"][0]["text"], "Řádek")
+        self.assertTrue(after["can_redo"])
+        with self.assertRaises(HTTPError) as err:
+            self.fetch(path, b'{"revision":1,"history":"redo"}')
+        self.assertEqual(err.exception.code, 409)
 
     def test_timeline_and_table_export_before_last_page(self):
         from ocrstudio.service import ROOT

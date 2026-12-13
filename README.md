@@ -6,13 +6,18 @@ Lokální čtečka českých a anglických dokumentů pro kontrolu přepisu podl
 
 ## Spuštění
 
-Stáhněte [Windows x64](https://github.com/OndrejKaplan-DRM/OCR-ChatGPT/releases/download/v0.2.0/OCR-Studio-Windows-x64.zip) nebo [Linux x64](https://github.com/OndrejKaplan-DRM/OCR-ChatGPT/releases/download/v0.2.0/OCR-Studio-Linux-x64.tar.gz). Celý archiv rozbalte. Ve Windows spusťte **OCR-Studio.exe**, na Linuxu **OCR-Studio**. Aplikace má vlastní okno a obsahuje potřebné modely. Před zavřením si uložte výstupy. Rozpracované dokumenty, opravy a poznámky zůstávají jen v paměti. [Spuštění a kontrola součtu](docs/PORTABLE.md) · [Kritická revize, snímky a naměřené výsledky](docs/REVIZE-0.2.md)
+Stáhněte [Windows x64](https://github.com/OndrejKaplan-DRM/OCR-ChatGPT/releases/download/v0.3.0/OCR-Studio-Windows-x64.zip) nebo [Linux x64](https://github.com/OndrejKaplan-DRM/OCR-ChatGPT/releases/download/v0.3.0/OCR-Studio-Linux-x64.tar.gz). Celý archiv rozbalte. Ve Windows spusťte **OCR-Studio.exe**, na Linuxu **OCR-Studio**. Aplikace má vlastní okno a obsahuje potřebné modely. Rozpracovaný dokument uložte pomocí **Ctrl+S** do soukromé složky. Projekt obsahuje předlohu a původní přepisy včetně opravených údajů. Je nešifrovaný. [Spuštění a kontrola součtu](docs/PORTABLE.md) · [Kritická revize, snímky a naměřené výsledky](docs/REVIZE-0.3.md)
 
-1. **Otevřít** přijímá PDF, JPG, PNG, TIFF, BMP, WebP, DOCX a XLSX. Ikona složky otevře průzkumník. Text Wordu a Excelu se načte přímo ve zjednodušeném náhledu.
+1. **Otevřít** přijímá PDF, JPG, PNG, TIFF, BMP, WebP, DOCX, XLSX a uložený projekt `.ocrstudio`. Ikona složky otevře průzkumník. Text Wordu a Excelu se načte přímo ve zjednodušeném náhledu.
 2. **Rozpoznat** spustí Tesseract a RapidOCR. Karta **Průběh OCR** ukazuje aktuální fázi a záznam přijatých oblastí, slov a znaků. Podrobnost lze změnit i při přehrávání. Nastavení umožňuje změnit jazyk Tesseractu, vypnout nezávislé čtení nebo narovnávání.
 3. **Kontrola** nabízí výřez zdroje, počty znaků, návrhy, ruční schválení a návrat k originálu. Dvojklik otevře úpravu řádku, pravé tlačítko nabídne akce podle místa. Ctrl+H vyhledává a nahrazuje výskyty na všech zpracovaných stranách. Červeně jsou zvýrazněné zvlášť rizikové údaje, žlutě ostatní nejistoty a zeleně shoda nebo schválení.
-4. **Úpravy PDF** spojí více dokumentů. Přes **Vložit** lze vybrat soubory i rozsahy stran. Přetažením miniatury změníte pořadí. Strany lze otočit, vyřadit, opatřit komentářem dvojklikem a zvýraznit tahem. **Uložit PDF** zachová původní stránky s úpravami sestavy. K přepisu sestaveného dokumentu slouží **Otevřít sestavu v OCR**.
-5. **Export** doporučí Word nebo Excel podle délky textu a tabulek. Nabízí DOCX, XLSX, TXT, JSON i vlastní XLSX pro každou tabulku. Opravený text se ukládá právě tady. Samostatnou tabulku lze uložit ještě před dokončením celého dokumentu.
+4. **Tabulky** zobrazí buňku vedle její předlohy. Šipky procházejí mřížku, dvojklik nebo F2 zpřístupní přepis. Lze doplnit i prázdné místo, porovnat nová čtení výřezu a uložit tabulku do XLSX. Dlouhé listy z Excelu se při exportu opět spojí.
+5. **Úpravy PDF** spojí více dokumentů. Přes **Vložit** lze vybrat soubory i rozsahy stran. Přetažením miniatury změníte pořadí. Strany lze otočit, vyřadit, opatřit komentářem dvojklikem a zvýraznit tahem. **Uložit PDF** zachová původní stránky s úpravami sestavy. K přepisu sestaveného dokumentu slouží **Otevřít sestavu v OCR**.
+6. **Export** doporučí Word nebo Excel podle délky textu a tabulek. Nabízí DOCX, XLSX, TXT, JSON i vlastní XLSX pro každou tabulku. Opravený text se ukládá právě tady. Samostatnou tabulku lze uložit ještě před dokončením celého dokumentu.
+
+Pokud obě čtení celý řádek vynechala, zvolte **Porovnání → Doplnit řádek**, vyberte výřez tažením a určete místo pro vložení. U existujícího řádku stačí **Znovu přečíst**. Návrh můžete před schválením změnit. Ctrl+Z vrací poslední změnu přepisu, Ctrl+Y ji obnoví.
+
+![Kontrola tabulky s výřezem předlohy](docs/tabulky.png)
 
 ## Rozpoznání a jeho meze
 

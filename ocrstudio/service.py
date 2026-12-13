@@ -43,14 +43,34 @@ class Session:
     lock: threading.RLock = field(default_factory=threading.RLock)
     results: list = field(init=False)
     revision: int = 0
+    undo: list = field(default_factory=list)
+    redo: list = field(default_factory=list)
 
     def __post_init__(self):
         self.results = self.source.native or [None] * len(self.source.pages)
+
+    def update(self, results):
+        # Pages are copy-on-write. Undo one logical action, including a multi-page
+        # replace, without making fresh copies of unchanged pages or source images.
+        self.undo.append(self.results)
+        del self.undo[:-20]
+        self.redo.clear()
+        self.results = results
+        self.revision += 1
+
+    def restore(self, direction):
+        past, future = (self.undo, self.redo) if direction == "undo" else (self.redo, self.undo)
+        if not past:
+            raise DocumentError("Žádná další změna k obnovení.")
+        future.append(self.results)
+        self.results = past.pop()
+        self.revision += 1
 
     def describe(self):
         with self.lock:
             return dict(
                 id=self.id, name=self.name, results=list(self.results), revision=self.revision,
+                can_undo=bool(self.undo), can_redo=bool(self.redo),
                 pages=[dict(width=p.width, height=p.height, image=f"/api/image/{self.id}/{i}")
                        for i, p in enumerate(self.source.pages)],
             )
@@ -64,12 +84,15 @@ class Library:
 
     def add(self, name, data):
         session = Session(name[:240], Source(data))
+        self.register([session])
+        return session
+
+    def register(self, sessions):
         with self.lock:
             total = sum(len(item.source.data) for item in self.items.values())
-            if total + len(session.source.data) > 256 * 1024**2 or len(self.items) >= 100:
+            if total + sum(len(s.source.data) for s in sessions) > 256 * 1024**2 or len(self.items)+len(sessions) > 100:
                 raise RequestError(409, "Pracovní prostor je plný. Zavřete dříve otevřené dokumenty.")
-            self.items[session.id] = session
-        return session
+            self.items.update((s.id, s) for s in sessions)
 
     def get(self, key):
         with self.lock:
@@ -223,12 +246,21 @@ class Handler(BaseHTTPRequestHandler):
                 with doc.lock:
                     if doc.revision != revision:
                         raise RequestError(409, "Dokument se během rozpoznání změnil. Zopakujte akci.")
-                    doc.results[page] = result
-                    doc.revision += 1
+                    updated = list(doc.results)
+                    updated[page] = result
+                    if old is not None:
+                        doc.update(updated)
+                    else:
+                        # A new page must survive undoing a previous edit elsewhere.
+                        for saved in [*doc.undo, *doc.redo]:
+                            saved[page] = result
+                        doc.results = updated
+                        doc.revision += 1
                     revision = doc.revision
+                    history = dict(can_undo=bool(doc.undo), can_redo=bool(doc.redo))
             LOG.info("Strana %d rozpoznána, motory %s, řádky %d", page+1, result["engines"], len(result["lines"]))
             if stream:
-                event(result=result, revision=revision)
+                event(result=result, revision=revision, **history)
             else:
                 self.respond(result)
         except (BrokenPipeError, ConnectionResetError):
@@ -262,13 +294,34 @@ class Handler(BaseHTTPRequestHandler):
         if method == "GET" and path == "/api/status":
             from .recognition import diagnostics
             return self.respond(diagnostics())
-        if method == "POST" and path == "/api/import":
+        if method == "POST" and path == "/api/project":
+            from .project import save_project
+            doc = library.get(q.get("id"))
+            try:
+                data = save_project(doc, self.read_json(), library.get)
+            except (TypeError, KeyError, IndexError) as exc:
+                raise DocumentError("Neplatná sestava projektu.") from exc
+            return self.reply(data, "application/octet-stream", disposition='attachment; filename="Dokument.ocrstudio"')
+        if method == "POST" and path in ("/api/import", "/api/project/open"):
+            from .project import MAX_PROJECT, open_project
             length = self.headers.get("Content-Length", "")
-            if not length.isascii() or not length.isdigit() or len(length) > 10 or not 0 < int(length) <= MAX_FILE:
-                raise RequestError(413, "Vyberte neprázdný soubor o velikosti nejvýše 64 MiB.")
+            limit = MAX_PROJECT if path.endswith("/open") else MAX_FILE
+            if not length.isascii() or not length.isdigit() or len(length) > 10 or not 0 < int(length) <= limit:
+                raise RequestError(413, f"Vyberte neprázdný soubor o velikosti nejvýše {limit//1024**2} MiB.")
             data = self.rfile.read(int(length))
             if len(data) != int(length):
                 raise RequestError(400, "Přenos souboru se přerušil.")
+            if path.endswith("/open"):
+                sessions, restored = open_project(data)
+                response = dict(sessions[0].describe(), restored=restored,
+                                related=[item.describe() for item in sessions[1:]])
+                # Reject malformed JSON values before changing the workspace.
+                try:
+                    json.dumps(response, ensure_ascii=False, allow_nan=False).encode()
+                except (ValueError, RecursionError) as exc:
+                    raise DocumentError("Projekt obsahuje neplatná data.") from exc
+                library.register(sessions)
+                return self.respond(response, 201)
             return self.respond(library.add(q.get("name") or q.get("filename") or "Dokument", data).describe(), 201)
         if method == "POST" and path == "/api/forget":
             doc = library.get(q.get("id"))
@@ -288,6 +341,18 @@ class Handler(BaseHTTPRequestHandler):
         if method == "POST" and path == "/api/recognize":
             doc = library.get(q.get("id"))
             return self.recognize(doc, self.page_index(q.get("page", "0"), doc), q)
+        if method == "POST" and path == "/api/recheck":
+            from .recheck import reread
+            doc = library.get(q.get("id"))
+            index = self.page_index(q.get("page", ""), doc)
+            body = self.read_json()
+            with doc.lock:
+                page = doc.results[index]
+                if page is None or body.get("revision") != doc.revision:
+                    raise RequestError(409, "Obsah stránky už není aktuální.")
+            with ENGINE_SLOT:
+                options = reread(doc.source.render(index), page, body)
+            return self.respond(options)
         if method == "POST" and path == "/api/edit":
             from .review import edit_pages
             doc = library.get(q.get("id"))
@@ -295,8 +360,10 @@ class Handler(BaseHTTPRequestHandler):
             with doc.lock:
                 if body.get("revision") != doc.revision:
                     raise RequestError(409, "Dokument se mezitím změnil. Načtěte jeho aktuální stav.")
-                doc.results = edit_pages(doc.results, body.get("changes"))
-                doc.revision += 1
+                if body.get("history") in ("undo", "redo"):
+                    doc.restore(body["history"])
+                else:
+                    doc.update(edit_pages(doc.results, body.get("changes")))
                 snapshot = doc.describe()
             return self.respond(snapshot)
         if method == "GET" and path == "/api/document":
@@ -320,7 +387,11 @@ class Handler(BaseHTTPRequestHandler):
                     num = q["table"]
                     if page is None or not re.fullmatch("[0-9]{1,4}", num) or int(num) >= len(page["tables"]):
                         raise RequestError(400, "Zvolená tabulka neexistuje.")
-                    pages = [{**page, "blocks": [{"type": "table", "table_index": int(num)}]}]
+                    if page.get("sheet_name"):
+                        # A native worksheet remains one logical table across preview pages.
+                        pages = [p for p in pages if p and p.get("sheet_name") == page["sheet_name"]]
+                    else:
+                        pages = [{**page, "blocks": [{"type": "table", "table_index": int(num)}]}]
                 if any(page is None for page in pages):
                     raise RequestError(409, "Před exportem rozpoznejte všechny strany dokumentu.")
                 try:
